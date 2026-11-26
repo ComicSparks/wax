@@ -17,6 +17,7 @@ import '../../configs/reader_scroll_by_screen_percentage.dart';
 import '../../configs/reader_slider_position.dart';
 import '../../configs/reader_two_page_direction.dart';
 import '../../configs/reader_type.dart';
+import '../../configs/reader_side_inset.dart';
 import '../../configs/reader_zoom_scale.dart';
 import '../../configs/two_page_direction.dart';
 import '../configs/full_screen_page_number.dart';
@@ -330,11 +331,17 @@ abstract class _ComicReaderState extends State<_ComicReader> {
     if (_listVolume) {
       addVolumeListen();
     }
+    readerSideInsetListenable.addListener(_onSideInsetChanged);
     super.initState();
+  }
+
+  void _onSideInsetChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    readerSideInsetListenable.removeListener(_onSideInsetChanged);
     _readerControllerEvent.unsubscribe(_onPageControl);
     if (_listVolume) {
       delVolumeListen();
@@ -1023,6 +1030,62 @@ class _SettingPanelState extends State<_SettingPanel> {
             ),
             ListTile(
               title: Text(
+                "两侧留白方式 : ${readerSideInsetModeName()}",
+                style: const TextStyle(color: Colors.white),
+              ),
+              onTap: () async {
+                await chooseReaderSideInsetMode(context);
+                setState(() {});
+              },
+            ),
+            ListTile(
+              title: Text(
+                "竖屏留白 : ${readerSideInsetValueLabel(readerSideInsetPortrait)}",
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Slider(
+                min: 0,
+                max: readerSideInsetMode == ReaderSideInsetMode.percent
+                    ? 30
+                    : 160,
+                divisions: readerSideInsetMode == ReaderSideInsetMode.percent
+                    ? 30
+                    : 160,
+                value: readerSideInsetPortrait.clamp(
+                  0,
+                  readerSideInsetMode == ReaderSideInsetMode.percent ? 30 : 160,
+                ),
+                onChanged: (double value) async {
+                  await setReaderSideInsetPortrait(value.roundToDouble());
+                  setState(() {});
+                },
+              ),
+            ),
+            ListTile(
+              title: Text(
+                "横屏留白 : ${readerSideInsetValueLabel(readerSideInsetLandscape)}",
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Slider(
+                min: 0,
+                max: readerSideInsetMode == ReaderSideInsetMode.percent
+                    ? 30
+                    : 160,
+                divisions: readerSideInsetMode == ReaderSideInsetMode.percent
+                    ? 30
+                    : 160,
+                value: readerSideInsetLandscape.clamp(
+                  0,
+                  readerSideInsetMode == ReaderSideInsetMode.percent ? 30 : 160,
+                ),
+                onChanged: (double value) async {
+                  await setReaderSideInsetLandscape(value.roundToDouble());
+                  setState(() {});
+                },
+              ),
+            ),
+            ListTile(
+              title: Text(
                 "缩小倍数 : ${readerZoomMinScale.toStringAsFixed(1)}x",
                 style: const TextStyle(color: Colors.white),
               ),
@@ -1247,9 +1310,13 @@ class _ComicReaderWebToonState extends _ComicReaderState {
           late Size renderSize;
           if (_trueSizes[index] != null) {
             if (widget.readerDirection == ReaderDirection.topToBottom) {
+              final contentWidth = readerSideFrame(
+                verticalReader: true,
+                viewport: Size(constraints.maxWidth, constraints.maxHeight),
+              ).fit(constraints.maxWidth);
               renderSize = Size(
-                constraints.maxWidth,
-                constraints.maxWidth *
+                contentWidth,
+                contentWidth *
                     _trueSizes[index]!.height /
                     _trueSizes[index]!.width,
               );
@@ -1259,6 +1326,10 @@ class _ComicReaderWebToonState extends _ComicReaderState {
                   (super._fullScreen
                       ? super._appBarHeight()
                       : super._bottomBarHeight());
+              maxHeight = readerSideFrame(
+                verticalReader: false,
+                viewport: Size(constraints.maxWidth, constraints.maxHeight),
+              ).fit(maxHeight);
               renderSize = Size(
                 maxHeight *
                     _trueSizes[index]!.width /
@@ -1268,12 +1339,22 @@ class _ComicReaderWebToonState extends _ComicReaderState {
             }
           } else {
             if (widget.readerDirection == ReaderDirection.topToBottom) {
-              renderSize = Size(constraints.maxWidth, constraints.maxWidth / 2);
+              final contentWidth = readerSideFrame(
+                verticalReader: true,
+                viewport: Size(constraints.maxWidth, constraints.maxHeight),
+              ).fit(constraints.maxWidth);
+              renderSize = Size(contentWidth, contentWidth / 2);
             } else {
               // ReaderDirection.LEFT_TO_RIGHT
               // ReaderDirection.RIGHT_TO_LEFT
               renderSize =
-                  Size(constraints.maxWidth / 2, constraints.maxHeight);
+                  Size(
+                constraints.maxWidth / 2,
+                readerSideFrame(
+                  verticalReader: false,
+                  viewport: Size(constraints.maxWidth, constraints.maxHeight),
+                ).fit(constraints.maxHeight),
+              );
             }
           }
           var currentIndex = index;
@@ -1322,7 +1403,11 @@ class _ComicReaderWebToonState extends _ComicReaderState {
             if (widget.pagesResult.pages.length == index) {
               return _buildNextEp();
             }
-            return _images[index];
+            return readerSideFrame(
+              verticalReader:
+                  widget.readerDirection == ReaderDirection.topToBottom,
+              viewport: Size(constraints.maxWidth, constraints.maxHeight),
+            ).place(_images[index]);
           },
         );
       },
@@ -1375,20 +1460,53 @@ class _ComicReaderGalleryState extends _ComicReaderState {
       itemCount: widget.pagesResult.pages.length,
       allowImplicitScrolling: true,
       builder: (BuildContext context, int index) {
-        return PhotoViewGalleryPageOptions(
+        final vertical =
+            widget.readerDirection == ReaderDirection.topToBottom;
+        final provider = ComicImageProvider(
+          url: widget.pagesResult.pages[index].url,
+        );
+        final screen = MediaQuery.sizeOf(context);
+        if (readerSideFrame(verticalReader: vertical, viewport: screen).inset <=
+            0) {
+          return PhotoViewGalleryPageOptions(
+            disableGestures: _disableGalleryGestures,
+            filterQuality: FilterQuality.high,
+            imageProvider: provider,
+            errorBuilder: (b, e, s) {
+              print("$e,$s");
+              return LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  return buildError(constraints.maxWidth, constraints.maxHeight);
+                },
+              );
+            },
+          );
+        }
+        return PhotoViewGalleryPageOptions.customChild(
           disableGestures: _disableGalleryGestures,
-          filterQuality: FilterQuality.high,
-          imageProvider: ComicImageProvider(
-            url: widget.pagesResult.pages[index].url,
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              return Padding(
+                padding: readerSidePaddingOf(
+                  context,
+                  constraints,
+                  verticalReader: vertical,
+                ),
+                child: Image(
+                  image: provider,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (b, e, s) {
+                    print("$e,$s");
+                    return buildError(
+                      constraints.maxWidth,
+                      constraints.maxHeight,
+                    );
+                  },
+                ),
+              );
+            },
           ),
-          errorBuilder: (b, e, s) {
-            print("$e,$s");
-            return LayoutBuilder(
-              builder: (BuildContext context, BoxConstraints constraints) {
-                return buildError(constraints.maxWidth, constraints.maxHeight);
-              },
-            );
-          },
         );
       },
     );
@@ -1409,7 +1527,10 @@ class _ComicReaderGalleryState extends _ComicReaderState {
         Expanded(
           child: Stack(
             children: [
-              _gallery,
+              KeyedSubtree(
+                key: ValueKey(readerSideInsetListenable.value),
+                child: _gallery,
+              ),
               _buildNextEpController(),
             ],
           ),
@@ -1571,9 +1692,13 @@ class _ListViewReaderState extends _ComicReaderState
           late Size renderSize;
           if (_trueSizes[index] != null) {
             if (currentReaderDirection == ReaderDirection.topToBottom) {
+              final contentWidth = readerSideFrame(
+                verticalReader: true,
+                viewport: Size(constraints.maxWidth, constraints.maxHeight),
+              ).fit(constraints.maxWidth);
               renderSize = Size(
-                constraints.maxWidth,
-                constraints.maxWidth *
+                contentWidth,
+                contentWidth *
                     _trueSizes[index]!.height /
                     _trueSizes[index]!.width,
               );
@@ -1583,6 +1708,10 @@ class _ListViewReaderState extends _ComicReaderState
                   (super._fullScreen
                       ? super._appBarHeight()
                       : super._bottomBarHeight());
+              maxHeight = readerSideFrame(
+                verticalReader: false,
+                viewport: Size(constraints.maxWidth, constraints.maxHeight),
+              ).fit(maxHeight);
               renderSize = Size(
                 maxHeight *
                     _trueSizes[index]!.width /
@@ -1592,12 +1721,22 @@ class _ListViewReaderState extends _ComicReaderState
             }
           } else {
             if (currentReaderDirection == ReaderDirection.topToBottom) {
-              renderSize = Size(constraints.maxWidth, constraints.maxWidth / 2);
+              final contentWidth = readerSideFrame(
+                verticalReader: true,
+                viewport: Size(constraints.maxWidth, constraints.maxHeight),
+              ).fit(constraints.maxWidth);
+              renderSize = Size(contentWidth, contentWidth / 2);
             } else {
               // ReaderDirection.LEFT_TO_RIGHT
               // ReaderDirection.RIGHT_TO_LEFT
               renderSize =
-                  Size(constraints.maxWidth / 2, constraints.maxHeight);
+                  Size(
+                constraints.maxWidth / 2,
+                readerSideFrame(
+                  verticalReader: false,
+                  viewport: Size(constraints.maxWidth, constraints.maxHeight),
+                ).fit(constraints.maxHeight),
+              );
             }
           }
           var currentIndex = index;
@@ -1655,7 +1794,11 @@ class _ListViewReaderState extends _ComicReaderState
             if (widget.pagesResult.pages.length == index) {
               return _buildNextEp();
             }
-            return _images[index];
+            return readerSideFrame(
+              verticalReader:
+                  currentReaderDirection == ReaderDirection.topToBottom,
+              viewport: Size(constraints.maxWidth, constraints.maxHeight),
+            ).place(_images[index]);
           },
         );
       },
@@ -1746,28 +1889,43 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
               final h = constraints.hasBoundedHeight
                   ? constraints.maxHeight
                   : MediaQuery.of(context).size.height;
+              final vertical =
+                  widget.readerDirection == ReaderDirection.topToBottom;
+              final frame = readerSideFrame(
+                verticalReader: vertical,
+                viewport: Size(w, h),
+              );
+              final contentW = vertical ? frame.fit(w) : w;
+              final contentH = vertical ? h : frame.fit(h);
               return SizedBox(
                 width: w,
                 height: h,
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: w / 2,
-                      height: h,
-                      child: Align(
-                        alignment: leftAlignment,
-                        child: left,
-                      ),
+                child: Align(
+                  alignment: Alignment.center,
+                  child: SizedBox(
+                    width: contentW,
+                    height: contentH,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: contentW / 2,
+                          height: contentH,
+                          child: Align(
+                            alignment: leftAlignment,
+                            child: left,
+                          ),
+                        ),
+                        SizedBox(
+                          width: contentW / 2,
+                          height: contentH,
+                          child: Align(
+                            alignment: rightAlignment,
+                            child: right,
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(
-                      width: w / 2,
-                      height: h,
-                      child: Align(
-                        alignment: rightAlignment,
-                        child: right,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               );
             },
@@ -1809,7 +1967,10 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
         Expanded(
           child: Stack(
             children: [
-              _gallery,
+              KeyedSubtree(
+                key: ValueKey(readerSideInsetListenable.value),
+                child: _gallery,
+              ),
               _buildNextEpController(),
             ],
           ),
