@@ -14,6 +14,11 @@ Future<void> initNoReaderAnime() async {
   noReaderAnime = (await methods.loadProperty(k: _propertyName)) == "true";
 }
 
+Future<void> setNoReaderAnime(bool value) async {
+  noReaderAnime = value;
+  await methods.saveProperty(k: _propertyName, v: "$value");
+}
+
 Widget noReaderAnimeSetting() {
   return StatefulBuilder(builder:
       (BuildContext context, void Function(void Function()) setState) {
@@ -21,10 +26,8 @@ Widget noReaderAnimeSetting() {
         title: const Text("阅读器无翻页动画"),
         value: noReaderAnime,
         onChanged: (target) async {
-          await methods.saveProperty(k: _propertyName, v: "$target");
-          setState(() {
-            noReaderAnime = target;
-          });
+          await setNoReaderAnime(target);
+          setState(() {});
         });
   });
 }
