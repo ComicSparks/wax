@@ -765,11 +765,10 @@ packages:
   zoomable_positioned_list:
     dependency: "direct main"
     description:
-      name: zoomable_positioned_list
-      sha256: e45aa7a6ff3b16b1fdf1a262d7b3468430ed7048e40eb173522ce60cc60b6812
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
+      path: "../zoomable_positioned_list"
+      relative: true
+    source: path
+    version: "1.1.0"
 sdks:
   dart: ">=3.10.3 <4.0.0"
   flutter: ">=3.38.0"

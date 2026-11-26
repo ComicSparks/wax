@@ -18,6 +18,7 @@ import '../../configs/reader_slider_position.dart';
 import '../../configs/reader_two_page_direction.dart';
 import '../../configs/reader_type.dart';
 import '../../configs/reader_side_inset.dart';
+import '../../configs/reader_wheel.dart';
 import '../../configs/reader_zoom_scale.dart';
 import '../../configs/two_page_direction.dart';
 import '../configs/full_screen_page_number.dart';
@@ -28,10 +29,12 @@ import '../configs/volume_controller.dart';
 import './components/content_error.dart';
 import './components/content_loading.dart';
 import 'package:modal_bottom_sheet/modal_bottom_sheet.dart' as mbs;
+import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:zoomable_positioned_list/zoomable_positioned_list.dart' as zoomable;
 
 import 'components/images.dart';
+import 'components/reader_wheel.dart';
 import '../configs/webtoon_scroll_mode.dart';
 
 class ComicReaderScreen extends StatefulWidget {
@@ -917,6 +920,63 @@ abstract class _ComicReaderState extends State<_ComicReader> {
         return true;
     }
   }
+
+  double _wheelViewport() {
+    final size = MediaQuery.sizeOf(context);
+    if (widget.readerDirection == ReaderDirection.topToBottom) {
+      return size.height;
+    }
+    return size.width;
+  }
+
+  ReaderWheel _newListWheel({
+    required zoomable.ItemScrollController itemScrollController,
+    required zoomable.ScrollOffsetController scrollOffsetController,
+    required int lastIndex,
+  }) {
+    return ReaderWheel(
+      turnPage: (direction) {
+        if (!itemScrollController.isAttached) return Future.value();
+        final index = (_current + direction).clamp(0, lastIndex);
+        if (index == _current) return Future.value();
+        if (readerWheelNoAnimation()) {
+          itemScrollController.jumpTo(index: index);
+          return Future.value();
+        }
+        return itemScrollController.scrollTo(
+          index: index,
+          duration: const Duration(milliseconds: 400),
+        );
+      },
+      readOffset: () => scrollOffsetController.pixels,
+      jumpOffset: scrollOffsetController.jumpTo,
+      viewport: _wheelViewport,
+      limits: () {
+        if (!scrollOffsetController.hasClients) return null;
+        final min = scrollOffsetController.minScrollExtent;
+        if (min == null) return null;
+        return ReaderWheelRange(min, scrollOffsetController.maxScrollExtent);
+      },
+      pageMode: () => readerWheelMode == ReaderWheelMode.page,
+      eventsPerPage: () => readerWheelEventsPerPage,
+      stepFraction: () => readerWheelStepFraction,
+      noAnimation: readerWheelNoAnimation,
+    );
+  }
+
+  ReaderWheel _newPageWheel(Future<void> Function(int direction) turnPage) {
+    return ReaderWheel(
+      turnPage: turnPage,
+      readOffset: () => null,
+      jumpOffset: (_) {},
+      viewport: () => 0,
+      limits: () => null,
+      pageMode: () => true,
+      eventsPerPage: () => readerWheelEventsPerPage,
+      stepFraction: () => readerWheelStepFraction,
+      noAnimation: readerWheelNoAnimation,
+    );
+  }
 }
 
 class _SettingPanel extends StatefulWidget {
@@ -1027,6 +1087,59 @@ class _SettingPanelState extends State<_SettingPanel> {
                   setState(() {});
                 },
               ),
+            ),
+            ListTile(
+              title: Text(
+                "滚轮翻页方式 : ${readerWheelModeName()}",
+                style: const TextStyle(color: Colors.white),
+              ),
+              onTap: () async {
+                await chooseReaderWheelMode(context);
+                setState(() {});
+              },
+            ),
+            ListTile(
+              title: Text(
+                "滚轮翻一页所需次数 : $readerWheelEventsPerPage",
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Slider(
+                min: 1,
+                max: 4,
+                divisions: 3,
+                value: readerWheelEventsPerPage.toDouble(),
+                onChanged: (double value) async {
+                  await setReaderWheelEventsPerPage(value.round());
+                  setState(() {});
+                },
+              ),
+            ),
+            ListTile(
+              title: Text(
+                "滚轮每次滚动距离 : $readerWheelStepPercent%",
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: Slider(
+                min: 10,
+                max: 100,
+                divisions: 90,
+                value: readerWheelStepPercent.toDouble(),
+                onChanged: (double value) async {
+                  await setReaderWheelStepPercent(value.round());
+                  setState(() {});
+                },
+              ),
+            ),
+            SwitchListTile(
+              title: const Text(
+                "取消滚轮翻页动画",
+                style: TextStyle(color: Colors.white),
+              ),
+              value: readerWheelNoAnimation(),
+              onChanged: (bool value) async {
+                await setReaderWheelNoAnimation(value);
+                setState(() {});
+              },
             ),
             ListTile(
               title: Text(
@@ -1214,6 +1327,7 @@ class _ComicReaderWebToonState extends _ComicReaderState {
   late final zoomable.ScrollOffsetController _scrollOffsetController;
   late final zoomable.ScrollOffsetListener _scrollOffsetListener;
   StreamSubscription<double>? _scrollOffsetSubscription;
+  late final ReaderWheel _wheel;
 
   @override
   void initState() {
@@ -1226,11 +1340,17 @@ class _ComicReaderWebToonState extends _ComicReaderState {
     _scrollOffsetController = zoomable.ScrollOffsetController();
     _scrollOffsetListener = zoomable.ScrollOffsetListener.create();
     _scrollOffsetSubscription = _scrollOffsetListener.changes.listen((_) {});
+    _wheel = _newListWheel(
+      itemScrollController: _itemScrollController,
+      scrollOffsetController: _scrollOffsetController,
+      lastIndex: widget.pagesResult.pages.length - 1,
+    );
     super.initState();
   }
 
   @override
   void dispose() {
+    _wheel.dispose();
     _itemPositionsListener.itemPositions.removeListener(_onListCurrentChange);
     _scrollOffsetSubscription?.cancel();
     super.dispose();
@@ -1375,6 +1495,7 @@ class _ComicReaderWebToonState extends _ComicReaderState {
         }
         return zoomable.ZoomablePositionedList.builder(
           enableZoom: false,
+          onPointerScroll: _wheel.onScroll,
           gestureSpeed: currentGestureSpeed,
           dragRegionLock: dragRegionLock,
           scrollOffsetController: _scrollOffsetController,
@@ -1436,6 +1557,12 @@ class _ComicReaderWebToonState extends _ComicReaderState {
 class _ComicReaderGalleryState extends _ComicReaderState {
   late PageController _pageController;
   late PhotoViewGallery _gallery;
+  late final ReaderWheel _wheel;
+  PhotoViewScaleState _wheelScale = PhotoViewScaleState.initial;
+
+  bool get _wheelPageEnabled =>
+      _wheelScale == PhotoViewScaleState.initial ||
+      _wheelScale == PhotoViewScaleState.zoomedOut;
 
   bool get _disableGalleryGestures =>
       currentReaderControllerType == ReaderControllerType.touchDouble ||
@@ -1444,6 +1571,7 @@ class _ComicReaderGalleryState extends _ComicReaderState {
   @override
   void initState() {
     _pageController = PageController(initialPage: widget.startIndex);
+    _wheel = _newPageWheel(_wheelTurn);
     _gallery = PhotoViewGallery.builder(
       scrollDirection: widget.readerDirection == ReaderDirection.topToBottom
           ? Axis.vertical
@@ -1457,6 +1585,7 @@ class _ComicReaderGalleryState extends _ComicReaderState {
       ),
       pageController: _pageController,
       onPageChanged: _onGalleryPageChange,
+      scaleStateChangedCallback: (state) => _wheelScale = state,
       itemCount: widget.pagesResult.pages.length,
       allowImplicitScrolling: true,
       builder: (BuildContext context, int index) {
@@ -1465,47 +1594,34 @@ class _ComicReaderGalleryState extends _ComicReaderState {
         final provider = ComicImageProvider(
           url: widget.pagesResult.pages[index].url,
         );
-        final screen = MediaQuery.sizeOf(context);
-        if (readerSideFrame(verticalReader: vertical, viewport: screen).inset <=
-            0) {
-          return PhotoViewGalleryPageOptions(
-            disableGestures: _disableGalleryGestures,
-            filterQuality: FilterQuality.high,
-            imageProvider: provider,
-            errorBuilder: (b, e, s) {
-              print("$e,$s");
-              return LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) {
-                  return buildError(constraints.maxWidth, constraints.maxHeight);
-                },
-              );
-            },
-          );
-        }
         return PhotoViewGalleryPageOptions.customChild(
           disableGestures: _disableGalleryGestures,
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              return Padding(
-                padding: readerSidePaddingOf(
-                  context,
-                  constraints,
-                  verticalReader: vertical,
-                ),
-                child: Image(
-                  image: provider,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
-                  errorBuilder: (b, e, s) {
-                    print("$e,$s");
-                    return buildError(
-                      constraints.maxWidth,
-                      constraints.maxHeight,
-                    );
-                  },
-                ),
-              );
-            },
+          child: readerMouseWheel(
+            enabled: () => _wheelPageEnabled,
+            onScroll: _wheel.onScroll,
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                return Padding(
+                  padding: readerSidePaddingOf(
+                    context,
+                    constraints,
+                    verticalReader: vertical,
+                  ),
+                  child: Image(
+                    image: provider,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (b, e, s) {
+                      print("$e,$s");
+                      return buildError(
+                        constraints.maxWidth,
+                        constraints.maxHeight,
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
           ),
         );
       },
@@ -1513,8 +1629,27 @@ class _ComicReaderGalleryState extends _ComicReaderState {
     super.initState();
   }
 
+  Future<void> _wheelTurn(int direction) {
+    if (!_pageController.hasClients) return Future.value();
+    final current = _pageController.page?.round() ?? _current;
+    final last = widget.pagesResult.pages.length - 1;
+    if (last < 0) return Future.value();
+    final index = (current + direction).clamp(0, last);
+    if (index == current) return Future.value();
+    if (readerWheelNoAnimation()) {
+      _pageController.jumpToPage(index);
+      return Future.value();
+    }
+    return _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.ease,
+    );
+  }
+
   @override
   void dispose() {
+    _wheel.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -1599,6 +1734,7 @@ class _ListViewReaderState extends _ComicReaderState
   late final zoomable.ScrollOffsetController _scrollOffsetController;
   late final zoomable.ScrollOffsetListener _scrollOffsetListener;
   StreamSubscription<double>? _scrollOffsetSubscription;
+  late final ReaderWheel _wheel;
 
   @override
   void initState() {
@@ -1611,11 +1747,17 @@ class _ListViewReaderState extends _ComicReaderState
     _scrollOffsetController = zoomable.ScrollOffsetController();
     _scrollOffsetListener = zoomable.ScrollOffsetListener.create();
     _scrollOffsetSubscription = _scrollOffsetListener.changes.listen((_) {});
+    _wheel = _newListWheel(
+      itemScrollController: _itemScrollController,
+      scrollOffsetController: _scrollOffsetController,
+      lastIndex: widget.pagesResult.pages.length - 1,
+    );
     super.initState();
   }
 
   @override
   void dispose() {
+    _wheel.dispose();
     _itemPositionsListener.itemPositions.removeListener(_onListCurrentChange);
     _scrollOffsetSubscription?.cancel();
     super.dispose();
@@ -1757,6 +1899,7 @@ class _ListViewReaderState extends _ComicReaderState
         }
         return zoomable.ZoomablePositionedList.builder(
           enableZoom: true,
+          onPointerScroll: _wheel.onScroll,
           gestureSpeed: currentGestureSpeed,
           dragRegionLock: dragRegionLock,
           minScale: readerZoomMinScale,
@@ -1828,6 +1971,12 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
   late PageController _pageController;
   late PhotoViewGallery _gallery;
   late final int _spreadCount;
+  late final ReaderWheel _wheel;
+  PhotoViewScaleState _wheelScale = PhotoViewScaleState.initial;
+
+  bool get _wheelPageEnabled =>
+      _wheelScale == PhotoViewScaleState.initial ||
+      _wheelScale == PhotoViewScaleState.zoomedOut;
 
   bool get _disableGalleryGestures =>
       currentReaderControllerType == ReaderControllerType.touchDouble ||
@@ -1837,6 +1986,7 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
   void initState() {
     _spreadCount = (widget.pagesResult.pages.length + 1) ~/ 2;
     _pageController = PageController(initialPage: widget.startIndex ~/ 2);
+    _wheel = _newPageWheel(_wheelTurn);
     _gallery = PhotoViewGallery.builder(
       scrollDirection: widget.readerDirection == ReaderDirection.topToBottom
           ? Axis.vertical
@@ -1845,6 +1995,7 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
       backgroundDecoration: const BoxDecoration(color: Colors.black),
       pageController: _pageController,
       onPageChanged: _onGalleryPageChange,
+      scaleStateChangedCallback: (state) => _wheelScale = state,
       itemCount: _spreadCount,
       allowImplicitScrolling: true,
       builder: (BuildContext context, int spreadIndex) {
@@ -1881,7 +2032,10 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
         return PhotoViewGalleryPageOptions.customChild(
           disableGestures: _disableGalleryGestures,
           filterQuality: FilterQuality.high,
-          child: LayoutBuilder(
+          child: readerMouseWheel(
+            enabled: () => _wheelPageEnabled,
+            onScroll: _wheel.onScroll,
+            child: LayoutBuilder(
             builder: (BuildContext context, BoxConstraints constraints) {
               final w = constraints.hasBoundedWidth
                   ? constraints.maxWidth
@@ -1930,10 +2084,29 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
               );
             },
           ),
+          ),
         );
       },
     );
     super.initState();
+  }
+
+  Future<void> _wheelTurn(int direction) {
+    if (!_pageController.hasClients) return Future.value();
+    final current = _pageController.page?.round() ?? (widget.startIndex ~/ 2);
+    final last = _spreadCount - 1;
+    if (last < 0) return Future.value();
+    final index = (current + direction).clamp(0, last);
+    if (index == current) return Future.value();
+    if (readerWheelNoAnimation()) {
+      _pageController.jumpToPage(index);
+      return Future.value();
+    }
+    return _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.ease,
+    );
   }
 
   Widget _buildPageImage(int index) {
@@ -1955,6 +2128,7 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
 
   @override
   void dispose() {
+    _wheel.dispose();
     _pageController.dispose();
     super.dispose();
   }

@@ -26,6 +26,7 @@ import '../configs/reader_slider_position.dart';
 import '../configs/reader_two_page_direction.dart';
 import '../configs/reader_type.dart';
 import '../configs/reader_side_inset.dart';
+import '../configs/reader_wheel.dart';
 import '../configs/reader_zoom_scale.dart';
 import '../configs/show_viewed_mark.dart';
 import '../configs/two_page_direction.dart';
@@ -59,6 +60,7 @@ class _InitScreenState extends State<InitScreen> {
     await initReaderScrollByScreenPercentage();
     await initReaderZoomScale();
     await initReaderSideInset();
+    await initReaderWheel();
     await initDragRegionLock();
     await initGestureSpeed();
     await initFullScreenPageNumber();
