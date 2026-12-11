@@ -37,6 +37,8 @@ dependencies:
   rust_lib_wax:
     path: rust_builder
   flutter_rust_bridge: 2.12.0
+  ffi: ^2.1.0
+  image: ^4.5.4
   url_launcher: ^6.3.1
   flutter_styled_toast: ^2.2.1
   permission_handler: ^11.4.0

@@ -10,6 +10,7 @@ import 'package:wax/screens/pro_screen.dart';
 
 import '../configs/app_orientation.dart';
 import '../configs/content_convert.dart';
+import '../configs/image_upscale.dart';
 import '../configs/auto_clean.dart';
 import '../configs/download_foreground_notice.dart';
 import '../configs/full_screen_page_number.dart';
@@ -56,6 +57,20 @@ class SettingsScreen extends StatelessWidget {
           contentConvertSetting(),
           const Divider(),
           const Divider(),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('阅读'),
+            ),
+          ),
+          StatefulBuilder(
+            builder: (context, setState) {
+              return Column(
+                children: imageUpscaleTiles(context, setState, reader: false),
+              );
+            },
+          ),
           noReaderAnimeSetting(),
           volumeControllerSetting(),
           fullScreenPageNumberSetting(),

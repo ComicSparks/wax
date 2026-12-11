@@ -8,6 +8,7 @@
 
 import 'api/convert.dart';
 import 'api/types.dart';
+import 'api/upscale.dart';
 import 'api/wax.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -117,7 +118,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<UpscaleGpu> dco_decode_list_upscale_gpu(dynamic raw);
 
   @protected
   LoginUser dco_decode_login_user(dynamic raw);
@@ -132,6 +139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProInfoPat dco_decode_pro_info_pat(dynamic raw);
 
   @protected
+  int dco_decode_u_32(dynamic raw);
+
+  @protected
   int dco_decode_u_8(dynamic raw);
 
   @protected
@@ -139,6 +149,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uploader dco_decode_uploader(dynamic raw);
+
+  @protected
+  UpscaleGpu dco_decode_upscale_gpu(dynamic raw);
+
+  @protected
+  UpscaleRgbaOut dco_decode_upscale_rgba_out(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -251,7 +267,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<UpscaleGpu> sse_decode_list_upscale_gpu(SseDeserializer deserializer);
 
   @protected
   LoginUser sse_decode_login_user(SseDeserializer deserializer);
@@ -266,6 +288,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProInfoPat sse_decode_pro_info_pat(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_8(SseDeserializer deserializer);
 
   @protected
@@ -273,6 +298,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uploader sse_decode_uploader(SseDeserializer deserializer);
+
+  @protected
+  UpscaleGpu sse_decode_upscale_gpu(SseDeserializer deserializer);
+
+  @protected
+  UpscaleRgbaOut sse_decode_upscale_rgba_out(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -428,8 +459,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_upscale_gpu(
+    List<UpscaleGpu> self,
     SseSerializer serializer,
   );
 
@@ -446,6 +486,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_pro_info_pat(ProInfoPat self, SseSerializer serializer);
 
   @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
 
   @protected
@@ -453,6 +496,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_uploader(Uploader self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_upscale_gpu(UpscaleGpu self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_upscale_rgba_out(
+    UpscaleRgbaOut self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class
