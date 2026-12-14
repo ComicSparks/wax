@@ -398,9 +398,7 @@ abstract class _ComicReaderState extends State<_ComicReader> {
 
   @override
   Widget build(BuildContext context) {
-    imageUpscaleWatch(context, () {
-      if (mounted) widget.reload(_current, _fullScreen);
-    });
+    noteUpscaleView(context);
     return Stack(
       children: [
         _buildControllerBody(),
@@ -1030,7 +1028,6 @@ class _SettingPanelState extends State<_SettingPanel> {
             setState(() {});
           },
         ),
-        ...imageUpscaleTiles(context, setState, reader: true),
         _chooseTile(
           icon: Icons.straighten_sharp,
           title: "进度条位置",
@@ -1500,7 +1497,6 @@ class _ComicReaderWebToonState extends _ComicReaderState {
               width: renderSize.width,
               height: renderSize.height,
               onTrueSize: onTrueSize,
-              upscale: true,
             ),
           );
         }
@@ -1622,7 +1618,6 @@ class _ComicReaderGalleryState extends _ComicReaderState {
             widget.readerDirection == ReaderDirection.topToBottom;
         final provider = ComicImageProvider(
           url: widget.pagesResult.pages[index].url,
-          upscale: true,
         );
         return PhotoViewGalleryPageOptions.customChild(
           disableGestures: _disableGalleryGestures,
@@ -1641,12 +1636,6 @@ class _ComicReaderGalleryState extends _ComicReaderState {
                     image: provider,
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.high,
-                    frameBuilder: (context, child, frame, _) {
-                      if (frame == null) {
-                        return buildLoading(constraints.maxWidth, constraints.maxHeight);
-                      }
-                      return child;
-                    },
                     errorBuilder: (b, e, s) {
                       print("$e,$s");
                       return buildError(
@@ -1926,7 +1915,6 @@ class _ListViewReaderState extends _ComicReaderState
               width: renderSize.width,
               height: renderSize.height,
               onTrueSize: onTrueSize,
-              upscale: true,
             ),
           );
         }
@@ -2166,13 +2154,9 @@ class _ComicReaderTwoPageGalleryState extends _ComicReaderState {
       return const SizedBox.shrink();
     }
     return Image(
-      image: ComicImageProvider(url: widget.pagesResult.pages[index].url, upscale: true),
+      image: ComicImageProvider(url: widget.pagesResult.pages[index].url),
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
-      frameBuilder: (context, child, frame, _) {
-        if (frame == null) return buildLoading(null, null);
-        return child;
-      },
       errorBuilder: (b, e, s) {
         print("$e,$s");
         return const Center(

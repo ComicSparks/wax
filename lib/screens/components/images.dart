@@ -5,7 +5,6 @@ import 'package:flutter_svg/svg.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import '../../basic/commons.dart';
-import '../../configs/image_upscale.dart';
 import '../../basic/methods.dart';
 import '../file_photo_view_screen.dart';
 
@@ -15,27 +14,11 @@ const coverHeight = 400;
 class ComicImageProvider extends ImageProvider<ComicImageProvider> {
   final String url;
   final double scale;
-  final bool upscale;
-  final String upscaleKey;
 
-  ComicImageProvider({required this.url, this.scale = 1.0, this.upscale = false})
-      : upscaleKey = upscale ? imageUpscaleKey() : '';
+  ComicImageProvider({required this.url, this.scale = 1.0});
 
   @override
   ImageStreamCompleter loadImage(ComicImageProvider key, ImageDecoderCallback decode) {
-    if (upscale) {
-      return upscaleImageStream(
-        sourceId: url,
-        locate: () async {
-          final localPath = (await methods.cacheImage(url)).localPath;
-          if (await File(localPath).length() == 0) {
-            PaintingBinding.instance.imageCache.evict(key);
-            throw StateError('$url is empty and cannot be loaded as an image.');
-          }
-          return (path: localPath, root: directoryRoot(localPath));
-        },
-      );
-    }
     return MultiFrameImageStreamCompleter(
       codec: _loadAsync(key, decode),
       scale: key.scale,
@@ -62,11 +45,11 @@ class ComicImageProvider extends ImageProvider<ComicImageProvider> {
   bool operator ==(Object other) {
     if (other.runtimeType != runtimeType) return false;
     final ComicImageProvider typedOther = other as ComicImageProvider;
-    return url == typedOther.url && scale == typedOther.scale && upscaleKey == typedOther.upscaleKey;
+    return url == typedOther.url && scale == typedOther.scale;
   }
 
   @override
-  int get hashCode => Object.hash(url, scale, upscaleKey);
+  int get hashCode => Object.hash(url, scale);
 
   @override
   String toString() => '$runtimeType('
@@ -83,7 +66,6 @@ class ComicImage extends StatefulWidget {
   final Function(Size size)? onTrueSize;
   final List<TextMenu>? addLongPressMenus;
   final bool ignoreFormat;
-  final bool upscale;
 
   const ComicImage({
     required this.url,
@@ -91,8 +73,7 @@ class ComicImage extends StatefulWidget {
     this.height,
     this.onTrueSize,
     this.addLongPressMenus,
-    this.ignoreFormat = false,
-    this.upscale = false,
+    this.ignoreFormat = false, 
     Key? key,
   }) : super(key: key);
 
@@ -119,22 +100,6 @@ class _ComicImageState extends State<ComicImage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.upscale) {
-      return Image(
-        image: ComicImageProvider(url: widget.url, upscale: true),
-        width: widget.width,
-        height: widget.height,
-        fit: BoxFit.contain,
-        frameBuilder: (context, child, frame, _) {
-          if (frame == null) return buildLoading(widget.width, widget.height);
-          return child;
-        },
-        errorBuilder: (context, error, stack) {
-          return pathFutureImage(_future, widget.width, widget.height,
-              addLongPressMenus: widget.addLongPressMenus);
-        },
-      );
-    }
     return pathFutureImage(_future, widget.width, widget.height,
         addLongPressMenus: widget.addLongPressMenus);
   }
