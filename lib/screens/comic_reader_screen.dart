@@ -1028,6 +1028,7 @@ class _SettingPanelState extends State<_SettingPanel> {
             setState(() {});
           },
         ),
+        ...imageUpscaleTiles(context, setState, reader: true),
         _chooseTile(
           icon: Icons.straighten_sharp,
           title: "进度条位置",
@@ -1486,14 +1487,17 @@ class _ComicReaderWebToonState extends _ComicReaderState {
           }
           var currentIndex = index;
           onTrueSize(Size size) {
+            if (_trueSizes[currentIndex] == size) return;
             setState(() {
               _trueSizes[currentIndex] = size;
             });
           }
 
+          final pageUrl = widget.pagesResult.pages[index].url;
           _images.add(
             ComicImage(
-              url: widget.pagesResult.pages[index].url,
+              key: ValueKey(pageUrl),
+              url: pageUrl,
               width: renderSize.width,
               height: renderSize.height,
               onTrueSize: onTrueSize,
@@ -1904,14 +1908,17 @@ class _ListViewReaderState extends _ComicReaderState
           }
           var currentIndex = index;
           onTrueSize(Size size) {
+            if (_trueSizes[currentIndex] == size) return;
             setState(() {
               _trueSizes[currentIndex] = size;
             });
           }
 
+          final pageUrl = widget.pagesResult.pages[index].url;
           _images.add(
             ComicImage(
-              url: widget.pagesResult.pages[index].url,
+              key: ValueKey(pageUrl),
+              url: pageUrl,
               width: renderSize.width,
               height: renderSize.height,
               onTrueSize: onTrueSize,

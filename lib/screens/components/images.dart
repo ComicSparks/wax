@@ -81,25 +81,88 @@ class ComicImage extends StatefulWidget {
   State<StatefulWidget> createState() => _ComicImageState();
 }
 
-class _ComicImageState extends State<ComicImage> {
+final Map<String, Future<String>> _comicImageFetches = {};
+final Map<String, ({String path, int width, int height})> _comicImageData = {};
+
+class _ComicImageState extends State<ComicImage>
+    with AutomaticKeepAliveClientMixin {
   late Future<String> _future;
+  String? _path;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  String get _cacheKey => '${widget.ignoreFormat}:${widget.url}';
 
   @override
   void initState() {
-    _future = _init();
     super.initState();
+    _bind();
   }
 
-  Future<String> _init() async {
-    final cache = await methods.cacheImage(widget.url, ignoreFormat: widget.ignoreFormat);
-    if (widget.onTrueSize != null) {
-      widget.onTrueSize!(Size(cache.width.toDouble(), cache.height.toDouble()));
+  @override
+  void didUpdateWidget(covariant ComicImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url ||
+        oldWidget.ignoreFormat != widget.ignoreFormat) {
+      _bind();
     }
-    return cache.localPath;
+  }
+
+  void _bind() {
+    final cached = _comicImageData[_cacheKey];
+    if (cached != null) {
+      _path = cached.path;
+      _future = Future.value(cached.path);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        widget.onTrueSize?.call(
+          Size(cached.width.toDouble(), cached.height.toDouble()),
+        );
+      });
+      return;
+    }
+    _path = null;
+    _future = _init();
+  }
+
+  Future<String> _init() {
+    return _comicImageFetches.putIfAbsent(_cacheKey, () async {
+      final cache = await methods.cacheImage(
+        widget.url,
+        ignoreFormat: widget.ignoreFormat,
+      );
+      final saved = (
+        path: cache.localPath,
+        width: cache.width,
+        height: cache.height,
+      );
+      _comicImageData[_cacheKey] = saved;
+      return saved.path;
+    }).then((path) {
+      final cached = _comicImageData[_cacheKey];
+      _path = path;
+      if (cached != null) {
+        widget.onTrueSize?.call(
+          Size(cached.width.toDouble(), cached.height.toDouble()),
+        );
+      }
+      return path;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final path = _path ?? _comicImageData[_cacheKey]?.path;
+    if (path != null) {
+      return buildFile(
+        path,
+        widget.width,
+        widget.height,
+        addLongPressMenus: widget.addLongPressMenus,
+      );
+    }
     return pathFutureImage(_future, widget.width, widget.height,
         addLongPressMenus: widget.addLongPressMenus);
   }
