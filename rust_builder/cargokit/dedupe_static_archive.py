@@ -97,42 +97,35 @@ def _dedupe_thin_archive(archive: Path) -> tuple[int, int]:
     return len(members), skipped
 
 
-def _lipo_archs(path: Path) -> list[str] | None:
+def _fat_archs(path: Path) -> list[str] | None:
+    """Return arch list only for real fat binaries. Thin archives must not use -thin."""
+    try:
+        info = subprocess.check_output(
+            ["lipo", "-info", str(path)], text=True, stderr=subprocess.STDOUT
+        ).strip()
+    except subprocess.CalledProcessError:
+        return None
+    # Non-fat: "Non-fat file: ... is architecture: arm64"
+    # Fat:     "Architectures in the fat file: ... are: arm64 x86_64"
+    if "Non-fat file" in info or "fat file" not in info:
+        return None
     try:
         out = subprocess.check_output(["lipo", "-archs", str(path)], text=True).strip()
     except subprocess.CalledProcessError:
         return None
-    if not out:
-        return None
-    return out.split()
+    archs = out.split()
+    return archs or None
 
 
 def dedupe_archive(archive: Path) -> None:
-    archs = _lipo_archs(archive)
+    archs = _fat_archs(archive)
     if archs is None:
-        # Plain ar archive (or unreadable): try thin dedupe directly.
+        # Plain / thin ar archive (cargo output before lipo): dedupe in place.
         before, skipped = _dedupe_thin_archive(archive)
         if skipped:
             print(f"dedupe_static_archive: {archive.name}: removed {skipped}/{before} duplicate members")
         else:
             print(f"dedupe_static_archive: {archive.name}: no exact duplicates")
-        return
-
-    if len(archs) == 1:
-        # Single-arch "fat" wrapper — thin, dedupe, replace.
-        arch = archs[0]
-        with tempfile.TemporaryDirectory(prefix="dedupe_lipo_") as tmp:
-            thin = Path(tmp) / f"{arch}.a"
-            subprocess.check_call(["lipo", str(archive), "-thin", arch, "-output", str(thin)])
-            before, skipped = _dedupe_thin_archive(thin)
-            subprocess.check_call(["lipo", "-create", str(thin), "-output", str(archive)])
-        if skipped:
-            print(
-                f"dedupe_static_archive: {archive.name} ({arch}): "
-                f"removed {skipped}/{before} duplicate members"
-            )
-        else:
-            print(f"dedupe_static_archive: {archive.name} ({arch}): no exact duplicates")
         return
 
     with tempfile.TemporaryDirectory(prefix="dedupe_lipo_") as tmp:
