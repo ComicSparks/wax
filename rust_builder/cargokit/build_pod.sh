@@ -37,6 +37,9 @@ export CARGOKIT_TOOL_TEMP_DIR=$TARGET_TEMP_DIR/build_tool
 # Directory inside root project. Not necessarily the top level directory of root project.
 export CARGOKIT_ROOT_PROJECT_DIR=$SRCROOT
 
+# Cargokit scripts dir (for post-link archive cleanup).
+export CARGOKIT_DIR=$BASEDIR
+
 FLUTTER_EXPORT_BUILD_ENVIRONMENT=(
   "$PODS_ROOT/../Flutter/ephemeral/flutter_export_environment.sh" # macOS
   "$PODS_ROOT/../Flutter/flutter_export_environment.sh" # iOS
@@ -50,6 +53,14 @@ do
 done
 
 sh "$BASEDIR/run_build_tool.sh" build-pod "$@"
+
+# pyke ort static libs embed identical .o members (e.g. onnx-ml.pb.cc.o twice).
+# rustc bundles them into librust_lib_wax.a; Xcode -force_load then fails with
+# hundreds of duplicate symbols. Strip exact content duplicates before link.
+ARCHIVE="$CARGOKIT_OUTPUT_DIR/librust_lib_wax.a"
+if [ -f "$ARCHIVE" ]; then
+  python3 "$BASEDIR/dedupe_static_archive.py" "$ARCHIVE"
+fi
 
 # Make a symlink from built framework to phony file, which will be used as input to
 # build script. This should force rebuild (podspec currently doesn't support alwaysOutOfDate
