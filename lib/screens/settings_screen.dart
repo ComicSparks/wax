@@ -11,6 +11,7 @@ import 'package:wax/screens/pro_screen.dart';
 import '../configs/app_orientation.dart';
 import '../configs/content_convert.dart';
 import '../configs/image_upscale.dart';
+import '../configs/onnx_models.dart';
 import '../configs/auto_clean.dart';
 import '../configs/download_foreground_notice.dart';
 import '../configs/full_screen_page_number.dart';
@@ -66,8 +67,25 @@ class SettingsScreen extends StatelessWidget {
           ),
           StatefulBuilder(
             builder: (context, setState) {
+              final count = onnxModels.length;
+              final selected = selectedOnnxModel;
               return Column(
-                children: imageUpscaleTiles(context, setState, reader: false),
+                children: [
+                  ...imageUpscaleTiles(context, setState, reader: false),
+                  ListTile(
+                    leading: const Icon(Icons.model_training_outlined),
+                    title: const Text('ONNX 模型'),
+                    subtitle: Text(
+                      selected != null
+                          ? '已选用 ${selected.name}（共 $count 个）'
+                          : (count == 0 ? '导入 / 删除自备 .onnx' : '已导入 $count 个，未选用'),
+                    ),
+                    onTap: () async {
+                      await openOnnxModelsScreen(context);
+                      setState(() {});
+                    },
+                  ),
+                ],
               );
             },
           ),
