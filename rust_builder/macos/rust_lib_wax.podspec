@@ -22,6 +22,7 @@ A new Flutter FFI plugin project.
   s.dependency 'FlutterMacOS'
 
   s.platform = :osx, '13.4'
+  # 系统库只声明一次；不要再往 user_target OTHER_LDFLAGS 重复加 -lc++ / -force_load。
   s.libraries = 'c++'
   s.frameworks = 'CoreML'
   s.swift_version = '5.0'
@@ -39,11 +40,7 @@ A new Flutter FFI plugin project.
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'CLANG_CXX_LIBRARY' => 'libc++',
-    # Intel macOS 无 ort 预编译；x86_64 走 stub，仍可编进 universal。
-    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/librust_lib_wax.a -lc++',
-  }
-  s.user_target_xcconfig = {
-    'CLANG_CXX_LIBRARY' => 'libc++',
-    'OTHER_LDFLAGS' => '-lc++',
+    # 仅在此处 force_load 一次（FRB/cargokit 原写法）。
+    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/librust_lib_wax.a',
   }
 end

@@ -22,6 +22,7 @@ A new Flutter FFI plugin project.
   s.dependency 'Flutter'
   # ort 预编译要求 iOS 15.1+
   s.platform = :ios, '15.1'
+  # 系统库只声明一次；不要再往 user_target OTHER_LDFLAGS 塞 -force_load / -lc++，否则会重复符号。
   s.libraries = 'c++'
   s.frameworks = 'CoreML'
 
@@ -42,11 +43,7 @@ A new Flutter FFI plugin project.
     # Flutter.framework does not contain a i386 slice.
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
     'CLANG_CXX_LIBRARY' => 'libc++',
-    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/librust_lib_wax.a -lc++',
-  }
-  # 最终 App 链接也要带上 libc++，否则 ort 的 C++ 符号未定义。
-  s.user_target_xcconfig = {
-    'CLANG_CXX_LIBRARY' => 'libc++',
-    'OTHER_LDFLAGS' => '-lc++',
+    # 仅在此处 force_load 一次（FRB/cargokit 原写法）。
+    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/librust_lib_wax.a',
   }
 end
