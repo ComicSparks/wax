@@ -178,7 +178,8 @@ jobs:
       - name: Build (android)
         if: matrix.config.target == 'android'
         run: |
-          flutter build apk --release --target-platform android-arm,android-arm64,android-x64
+          # ort 无 armeabi-v7a 预编译；仅打 arm64 / x86_64
+          flutter build apk --release --target-platform android-arm64,android-x64
 
       - name: Sign APK (Android)
         if: matrix.config.target == 'android'
