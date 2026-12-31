@@ -54,8 +54,10 @@ class ContentBodyState extends State<ContentBody> {
           ),
         ),
         Expanded(
-          child: Container(
-            child: Column(
+          child: SafeArea(
+            top: false,
+            child: ListView(
+              padding: EdgeInsets.zero,
               children: [
                 Center(
                   child: Row(
@@ -433,9 +435,9 @@ class ContentBodyState extends State<ContentBody> {
                 Container(
                   padding: const EdgeInsets.all(10.0),
                 ),
-                Center(
+                FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       Container(
                         child: MaterialButton(
