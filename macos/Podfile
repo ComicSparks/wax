@@ -1,4 +1,3 @@
-# ort / CoreML 预编译对齐 macOS 13.4+
 platform :osx, '13.4'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.

@@ -4,6 +4,7 @@ import 'package:event/event.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:wax/basic/methods.dart';
+import 'onnx_models.dart';
 
 import '../basic/commons.dart';
 import '../screens/components/badge.dart';
@@ -134,6 +135,7 @@ class _VersionInfoState extends State<VersionInfo> {
               Expanded(child: Container()),
             ],
           ),
+          if (onnxNotice != null) Text(onnxNotice!, style: const TextStyle(height: 1.3)),
           _buildNewVersionInfo(_latestVersionInfo),
         ],
       ),
@@ -193,7 +195,10 @@ class _VersionInfoState extends State<VersionInfo> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           const Text("更新内容:"),
           Container(
             padding: EdgeInsets.all(15),
@@ -208,7 +213,10 @@ class _VersionInfoState extends State<VersionInfo> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(),
+        Divider(
+          thickness: 0.6,
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+        ),
         Container(padding: const EdgeInsets.all(15)),
       ],
     );

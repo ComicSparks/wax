@@ -97,11 +97,11 @@ SPEC CHECKSUMS:
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
   OrderedSet: e539b66b644ff081c73a262d24ad552a69be3a94
   permission_handler_apple: 92d754bbaa7361d436db2d6c3c1c2a0fdcec462e
-  rust_lib_wax: e7403a793cf2da1c647df6a7f9b7bbdd94b6a878
+  rust_lib_wax: d935a48ee246e2bcac95fa09af5ab1a978251437
   SDWebImage: e9fc87c1aab89a8ab1bbd74eba378c6f53be8abf
   SwiftyGif: 706c60cf65fa2bc5ee0313beece843c8eb8194d4
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
 
-PODFILE CHECKSUM: 3c63482e143d1b91d2d2560aee9fb04ecc74ac7e
+PODFILE CHECKSUM: aa138be8409ad2ab7f70f36aee65b237099b922e
 
 COCOAPODS: 1.16.2

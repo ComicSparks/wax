@@ -6,11 +6,13 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `blocking`
+
 /// 列出可用 GPU。软件光栅器不在列表里，独立显卡排在前面。
 Future<List<UpscaleGpu>> listUpscaleGpus() =>
     RustLib.instance.api.crateApiUpscaleListUpscaleGpus();
 
-/// 把 RGBA 放大到目标尺寸。GPU 失败时这一张改用 CPU，不改用户保存的设备。
+/// 把 RGBA 放大到目标尺寸。GPU 失败时返回错误，不改用 CPU。
 /// 请求的 GPU 已经不在时返回 `gpu-missing`。
 Future<UpscaleRgbaOut> upscaleRgba({
   required List<int> rgba,
@@ -39,6 +41,10 @@ Future<UpscaleRgbaOut> upscaleRgba({
   gpuName: gpuName,
   gpuBackend: gpuBackend,
 );
+
+/// ONNX 模型管理。请求和返回都是 JSON，命令见 `onnx::command`。
+Future<String> onnxCommand({required String request}) =>
+    RustLib.instance.api.crateApiUpscaleOnnxCommand(request: request);
 
 class UpscaleGpu {
   final String name;

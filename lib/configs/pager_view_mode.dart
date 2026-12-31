@@ -26,6 +26,13 @@ Map<PagerViewMode, String> _nameMap = {
 
 String get currentPagerViewModeName => _nameMap[_value]!;
 
+Future<void> setPagerViewMode(PagerViewMode mode) async {
+  if (mode == _value) return;
+  await methods.saveProperty(k: _propertyKey, v: "$mode");
+  _value = mode;
+  currentPagerViewModeEvent.broadcast();
+}
+
 Future choosePagerViewMode(BuildContext context) async {
   final target = await chooseMapDialog(context,
       title: "请选择展现形式",

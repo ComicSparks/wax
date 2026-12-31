@@ -115,9 +115,23 @@ class Methods {
 
   Future cleanAllCache() async {}
 
-  Future<CacheImageResult> cacheImage(String url, {bool ignoreFormat = false}) {
-    return rust.cacheImage(host: host, url: url, ignoreFormat: ignoreFormat);
+  /// 取图，`process` 为真时接着超分或加工，返回要显示的文件。
+  Future<CacheImageResult> cacheImage(
+    String url, {
+    bool ignoreFormat = false,
+    bool process = false,
+    String reading = '',
+  }) {
+    return rust.cacheImage(host: host, url: url, ignoreFormat: ignoreFormat, process: process, reading: reading);
   }
+
+  /// 翻译一页，返回叠加层用的 JSON。
+  Future<String> translateImage(String url, {bool ignoreFormat = false, String reading = ''}) {
+    return rust.translateImage(host: host, url: url, ignoreFormat: ignoreFormat, reading: reading);
+  }
+
+  /// 放弃这次阅读还在排队的加工和翻译。
+  void endReading(String reading) => rust.endReading(reading: reading);
 
   Future<ComicInfoResult> comicInfo(int id) {
     return rust.comicInfo(host: host, id: id);
@@ -299,6 +313,22 @@ class Methods {
 
   Future clearHistoryById(int id) {
     return rust.clearHistoryById(id: id);
+  }
+
+  Future reportReadMark(int comicId, int page) {
+    return rust.reportReadMark(host: host, comicId: comicId, page: page);
+  }
+
+  Future<FetchComicResult> fetchOnlineHistory(int page) {
+    return rust.fetchOnlineHistory(host: host, pageNumber: page);
+  }
+
+  Future deleteOnlineHistory(int comicId) {
+    return rust.deleteOnlineHistory(host: host, comicId: comicId);
+  }
+
+  Future clearOnlineHistory() {
+    return rust.clearOnlineHistory(host: host);
   }
 
   Future setPatAccessKey(String accessKey) {

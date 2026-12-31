@@ -10,6 +10,7 @@ import '../../configs/pager_column_number.dart';
 import '../../configs/pager_view_mode.dart';
 import '../comic_info_screen.dart';
 import 'comic_info_card.dart';
+import 'floating_tab_bar.dart';
 
 class PagerMenu {
   final String name;
@@ -31,6 +32,7 @@ class ComicList extends StatefulWidget {
   final Function? onScroll;
   final List<PagerMenu> menus;
   final Future<void> Function(ComicSimple comic)? onComicInfoClosed;
+  final VoidCallback? onSelectionChanged;
 
   const ComicList({
     Key? key,
@@ -44,6 +46,7 @@ class ComicList extends StatefulWidget {
     this.onScroll,
     this.menus = defaultPagerMenus,
     this.onComicInfoClosed,
+    this.onSelectionChanged,
   }) : super(key: key);
 
   @override
@@ -114,6 +117,8 @@ class _ComicListState extends State<ComicList> {
     List<Widget> widgets = [];
     for (var i = 0; i < widget.data.length; i++) {
       final card = Card(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             return ComicImage(
@@ -139,6 +144,7 @@ class _ComicListState extends State<ComicList> {
                 widget.selected!.add(widget.data[i]);
               }
               setState(() {});
+              widget.onSelectionChanged?.call();
             };
       widgets.add(GestureDetector(
         onTap: callback,
@@ -189,6 +195,7 @@ class _ComicListState extends State<ComicList> {
       crossAxisCount: pagerColumnNumber,
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
       children: widgets,
     );
     return NotificationListener(
@@ -214,6 +221,7 @@ class _ComicListState extends State<ComicList> {
                 widget.selected!.add(widget.data[i]);
               }
               setState(() {});
+              widget.onSelectionChanged?.call();
             };
       widgets.add(GestureDetector(
         onLongPress:
@@ -242,7 +250,7 @@ class _ComicListState extends State<ComicList> {
       ));
     }
     if (widget.append != null) {
-      widgets.add(SizedBox(height: 100, child: widget.append!));
+      widgets.add(widget.append!);
     }
     if (widget.inScroll) {
       return Column(children: widgets);
@@ -250,7 +258,10 @@ class _ComicListState extends State<ComicList> {
     final view = ListView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: 10, bottom: 10),
+      padding: EdgeInsets.only(
+        top: 10,
+        bottom: 10 + FloatingTabScope.of(context),
+      ),
       children: widgets,
     );
     return NotificationListener(
@@ -276,6 +287,7 @@ class _ComicListState extends State<ComicList> {
                 widget.selected!.add(widget.data[i]);
               }
               setState(() {});
+              widget.onSelectionChanged?.call();
             };
       widgets.add(GestureDetector(
         onLongPress:
@@ -283,6 +295,8 @@ class _ComicListState extends State<ComicList> {
         onTap: callback,
         child: Stack(children: [
           Card(
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
             child: LayoutBuilder(
               builder: (BuildContext context, BoxConstraints constraints) {
                 final Widget image = ComicImage(
@@ -364,6 +378,7 @@ class _ComicListState extends State<ComicList> {
       crossAxisCount: pagerColumnNumber,
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
       children: widgets,
     );
     return NotificationListener(
@@ -392,6 +407,7 @@ class _ComicListState extends State<ComicList> {
                 widget.selected!.add(widget.data[i]);
               }
               setState(() {});
+              widget.onSelectionChanged?.call();
             };
       widgets.add(GestureDetector(
         onLongPress:
@@ -404,6 +420,10 @@ class _ComicListState extends State<ComicList> {
                 width: width,
                 height: height,
                 child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
                   child: LayoutBuilder(
                     builder:
                         (BuildContext context, BoxConstraints constraints) {
@@ -472,7 +492,12 @@ class _ComicListState extends State<ComicList> {
     final view = ListView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(10.0),
+      padding: EdgeInsets.fromLTRB(
+        10,
+        10,
+        10,
+        10 + FloatingTabScope.of(context),
+      ),
       children: [wrap],
     );
     return NotificationListener(

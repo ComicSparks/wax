@@ -49,11 +49,11 @@ SPEC CHECKSUMS:
   flutter_inappwebview_macos: c2d68649f9f8f1831bfcd98d73fd6256366d9d1d
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
   OrderedSet: e539b66b644ff081c73a262d24ad552a69be3a94
-  rust_lib_wax: 48277d3b6e3926063016919234ac4b7763419c0b
+  rust_lib_wax: 74b8d6761b897479214d41ede65d6e35dff45358
   screen_retriever_macos: c5508cc3c66ff0d4db650480cf0ab691e220d933
   url_launcher_macos: f87a979182d112f911de6820aefddaf56ee9fbfd
   window_manager: 1d01fa7ac65a6e6f83b965471b1a7fdd3f06166c
 
-PODFILE CHECKSUM: 1e95c36afbfd1cb6423ceca4de7a8e1b256fb6ac
+PODFILE CHECKSUM: ba845a7a65fdaff090a632b1b7063d1db34b29e3
 
 COCOAPODS: 1.16.2

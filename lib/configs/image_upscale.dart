@@ -1,17 +1,22 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:wax/configs/onnx_models.dart';
-import 'package:wax/screens/onnx_models_screen.dart';
 import 'package:wax/src/rust/api/upscale.dart';
 
 import '../basic/methods.dart';
+import '../screens/onnx_models_screen.dart';
+import 'onnx_models.dart';
+
+/// 图片处理方式，三者互斥。翻译是另外的开关，不在这里。
+enum ImageProcessEngine { none, upscale, onnx }
 
 enum ImageUpscaleMode { off, screenWidth, screenHeight, always }
 
-enum ImageUpscaleType { artcnn, acnet, anime4k, lanczos3, fsr1, onnx }
+enum ImageUpscaleType { artcnn, acnet, anime4k, lanczos3, fsr1 }
 
+ImageProcessEngine _engine = ImageProcessEngine.none;
 ImageUpscaleMode _mode = ImageUpscaleMode.off;
 int _threshold = 50;
 ImageUpscaleType _type = ImageUpscaleType.anime4k;
@@ -48,15 +53,23 @@ Future<String> _load(String key, String fallback) async {
 }
 
 const _zh = {
-  'mode': '图片超分',
+  'process': '图片处理',
+  'engine_none': '无',
+  'engine_upscale': '超分',
+  'engine_hint': '超分和图片加工只能选一种，翻译可以同时使用。处理失败时会显示错误',
+  'upscale_on': '开启',
+  'caption_upscale': '超分',
+  'caption_process': '图片加工',
+  'caption_translate': '翻译',
+  'mode': '处理条件',
   'off': '关闭',
   'screen_width': '屏幕宽度',
   'screen_height': '屏幕高度',
-  'always': '始终开启',
+  'always': '始终',
   'mode_hint': '屏幕宽度按窄边比较，屏幕高度按宽边比较，单位是物理像素',
   'threshold': '超分临界值',
   'below': '小于 {n}%',
-  'threshold_hint': '图片这一边小于屏幕参考边的这个百分比时才超分',
+  'threshold_hint': '图片这一边小于屏幕参考边的这个百分比时才处理',
   'type': '超分类型',
   'param': '类型参数',
   'factor': '超分倍数',
@@ -73,12 +86,6 @@ const _zh = {
   'fsr_hint': '不是倍数。0 最锐，默认 0.2，数值越小越锐',
   'gpu': 'GPU: {name}',
   'gpu_hint': '可能会让界面卡顿',
-  'onnx_model': 'ONNX 模型',
-  'onnx_missing': '未选择模型',
-  'onnx_hint': '在「ONNX 模型」中导入后选用，应用不内置模型',
-  'onnx_manage': '管理模型',
-  'onnx_empty': '还没有导入模型，去导入？',
-  'onnx_gpu_hint': 'ONNX 下开启时尝试 CoreML / NNAPI，失败则回落 CPU',
 };
 
 String _t(String key) => _zh[key] ?? key;
@@ -89,6 +96,13 @@ Future<void> initImageUpscale() async {
     (item) => item.name == modeName,
     orElse: () => ImageUpscaleMode.off,
   );
+  final engineName = await _load('imageProcessEngine', '');
+  // 旧版本没有这一项，按超分条件推出。
+  _engine = ImageProcessEngine.values.firstWhere(
+    (item) => item.name == engineName,
+    orElse: () => _mode == ImageUpscaleMode.off ? ImageProcessEngine.none : ImageProcessEngine.upscale,
+  );
+  await initOnnx();
   _threshold = (int.tryParse(await _load('imageUpscaleThreshold', '50')) ?? 50)
       .clamp(1, 100);
   final typeName = await _load('imageUpscaleType', 'anime4k');
@@ -104,14 +118,6 @@ Future<void> initImageUpscale() async {
   _gpuDeviceId = int.tryParse(await _load('imageUpscaleGpuDevice', '0')) ?? 0;
   _gpuName = await _load('imageUpscaleGpuName', '');
   _gpuBackend = await _load('imageUpscaleGpuBackend', '');
-  await initOnnxModels();
-  if (_type == ImageUpscaleType.onnx) {
-    _param = await selectedOnnxModelPath();
-    if (_param.isNotEmpty) {
-      await _save('imageUpscaleParam', _param);
-      await _save('imageUpscaleOnnxPath', _param);
-    }
-  }
   _normalizeParam();
   final storedFactor = _factor;
   _normalizeFactor();
@@ -157,22 +163,18 @@ DynamicLibrary _upscaleLib() {
   return DynamicLibrary.process();
 }
 
-Future<void> _save(String key, String value) => methods.saveProperty(k: key, v: value);
+Future<void> _save(String key, String value) async {
+  await methods.saveProperty(k: key, v: value);
+  imageProcessChanged();
+}
 
 Future<void> _setType(ImageUpscaleType type) async {
   _type = type;
-  if (type == ImageUpscaleType.onnx) {
-    _param = await selectedOnnxModelPath();
-  } else {
-    _param = _defaultParam(type);
-  }
+  _param = _defaultParam(type);
   _normalizeFactor();
   await _save('imageUpscaleType', type.name);
   await _save('imageUpscaleParam', _param);
   await _save('imageUpscaleFactor', '$_factor');
-  if (type == ImageUpscaleType.onnx) {
-    await _save('imageUpscaleOnnxPath', _param);
-  }
 }
 
 Future<void> _setCpu() async {
@@ -213,9 +215,6 @@ void _normalizeParam() {
     case ImageUpscaleType.acnet:
     case ImageUpscaleType.lanczos3:
       _param = '';
-    case ImageUpscaleType.onnx:
-      // param 是用户本机模型路径。
-      break;
   }
 }
 
@@ -229,8 +228,6 @@ String _defaultParam(ImageUpscaleType type) {
       return '0.2';
     case ImageUpscaleType.acnet:
     case ImageUpscaleType.lanczos3:
-      return '';
-    case ImageUpscaleType.onnx:
       return '';
   }
 }
@@ -260,8 +257,6 @@ String _typeLabel(ImageUpscaleType type) {
       return 'Lanczos-3';
     case ImageUpscaleType.fsr1:
       return 'FSR1';
-    case ImageUpscaleType.onnx:
-      return 'ONNX';
   }
 }
 
@@ -269,18 +264,9 @@ String? _typeDetail(ImageUpscaleType type) {
   switch (type) {
     case ImageUpscaleType.acnet:
       return _t('slow_acnet');
-    case ImageUpscaleType.onnx:
-      return _t('onnx_hint');
     default:
       return null;
   }
-}
-
-String _onnxFileName() {
-  final selected = selectedOnnxModel;
-  if (selected != null) return selected.name;
-  if (_param.isEmpty) return _t('onnx_missing');
-  return _param.split(Platform.pathSeparator).last;
 }
 
 String _paramLabel() {
@@ -293,8 +279,6 @@ String _paramLabel() {
       return 'S';
     case ImageUpscaleType.fsr1:
       return 'stops $_param';
-    case ImageUpscaleType.onnx:
-      return _onnxFileName();
     default:
       return '';
   }
@@ -304,11 +288,6 @@ String? _paramDetail() {
   if (_type == ImageUpscaleType.artcnn && _param == 'c4f32') return _t('slow_c4f32');
   if (_type == ImageUpscaleType.anime4k && _param == 'm') return _t('slow_m');
   if (_type == ImageUpscaleType.fsr1) return _t('fsr_hint');
-  if (_type == ImageUpscaleType.onnx) {
-    final selected = selectedOnnxModel;
-    if (selected == null) return _t('onnx_hint');
-    return selected.file;
-  }
   return null;
 }
 
@@ -317,7 +296,6 @@ bool get _hasParam {
     case ImageUpscaleType.artcnn:
     case ImageUpscaleType.anime4k:
     case ImageUpscaleType.fsr1:
-    case ImageUpscaleType.onnx:
       return true;
     case ImageUpscaleType.acnet:
     case ImageUpscaleType.lanczos3:
@@ -341,7 +319,6 @@ String? _factorDetail() {
     case ImageUpscaleType.artcnn:
     case ImageUpscaleType.acnet:
     case ImageUpscaleType.anime4k:
-    case ImageUpscaleType.onnx:
       return _t('factor_hint');
     case ImageUpscaleType.lanczos3:
     case ImageUpscaleType.fsr1:
@@ -365,49 +342,133 @@ class _Action {
   const _Action(this.icon, this.title, this.value, this.detail, this.run);
 }
 
-List<_Action> _actions() {
-  final items = <_Action>[
-    _Action(Icons.photo_size_select_large, _t('mode'), _modeLabel(_mode), _t('mode_hint'), _chooseMode),
-  ];
-  if (_mode == ImageUpscaleMode.screenWidth || _mode == ImageUpscaleMode.screenHeight) {
-    items.add(_Action(
-      Icons.straighten,
-      _t('threshold'),
-      _t('below').replaceAll('{n}', '$_threshold'),
-      _t('threshold_hint'),
-      _chooseThreshold,
-    ));
+/// 不支持 ONNX 的系统上，保存过的 ONNX 按“无”处理。
+ImageProcessEngine get _activeEngine =>
+    _engine == ImageProcessEngine.onnx && !onnxSupported ? ImageProcessEngine.none : _engine;
+
+/// 超分正在用于阅读页。
+bool get imageUpscaleOn => _activeEngine == ImageProcessEngine.upscale && _mode != ImageUpscaleMode.off;
+
+String _translateCaption() {
+  if (imageTranslateMode != 'local') return translateModeLabel(imageTranslateMode);
+  return imageTranslateModelName.isEmpty ? imageTranslateModel : imageTranslateModelName;
+}
+
+/// 阅读器和设置里「图片处理」的副标题。超分开着时，加工按没有在跑来写。
+String imageProcessMenuCaption() {
+  final upscale = imageUpscaleOn ? _modeLabel(_mode) : _t('off');
+  final process = imageUpscaleOn || onnxModelId.isEmpty ? onnxText('process_none') : (onnxModel?.name ?? onnxModelId);
+  final translate = imageTranslateActive ? _translateCaption() : onnxText('translate_none');
+  return '${_t('caption_upscale')}：$upscale\n${_t('caption_process')}：$process\n${_t('caption_translate')}：$translate';
+}
+
+Future<void> _setEngine(ImageProcessEngine engine) async {
+  _engine = engine;
+  await _save('imageProcessEngine', engine.name);
+  if (engine != ImageProcessEngine.onnx) unawaited(onnxCall('release').catchError((_) => null));
+}
+
+/// 打开超分，并停掉图片加工。已选模型保留。
+Future<void> enableImageUpscale() async {
+  if (_mode == ImageUpscaleMode.off) {
+    _mode = ImageUpscaleMode.screenWidth;
+    await methods.saveProperty(k: 'imageUpscaleMode', v: _mode.name);
   }
-  if (_mode != ImageUpscaleMode.off) {
-    items.add(_Action(Icons.auto_awesome, _t('type'), _typeLabel(_type), _typeDetail(_type), _chooseType));
-    if (_hasParam) {
-      items.add(_Action(
-        Icons.tune,
-        _type == ImageUpscaleType.onnx ? _t('onnx_model') : _t('param'),
-        _paramLabel(),
-        _paramDetail(),
-        _chooseParam,
-      ));
-    }
-    items.add(_Action(
+  await _setEngine(ImageProcessEngine.upscale);
+}
+
+/// 关掉超分。选过加工模型时改回 ONNX，否则关掉处理。
+Future<void> disableImageUpscale() async {
+  if (_engine != ImageProcessEngine.upscale) return;
+  final onnx = onnxSupported && onnxModelId.isNotEmpty;
+  await _setEngine(onnx ? ImageProcessEngine.onnx : ImageProcessEngine.none);
+}
+
+/// 选择加工模型时调用。超分随之关掉。
+Future<void> useOnnxProcessEngine() async {
+  if (!onnxSupported) return;
+  if (_engine == ImageProcessEngine.onnx) return;
+  await _setEngine(ImageProcessEngine.onnx);
+}
+
+/// 不用加工模型时调用。当前不是超分就停止处理。
+Future<void> stopOnnxProcessEngine() async {
+  if (_engine == ImageProcessEngine.onnx) await _setEngine(ImageProcessEngine.none);
+}
+
+Future<void> _openImageProcess(BuildContext context) async {
+  await Navigator.of(context).push(MaterialPageRoute(builder: (context) => const OnnxModelsScreen()));
+}
+
+List<_Action> _upscaleActions() {
+  if (!imageUpscaleOn) return const [];
+  return [
+    _Action(Icons.photo_size_select_large, _t('mode'), _modeLabel(_mode), _t('mode_hint'), _chooseMode),
+    if (_mode == ImageUpscaleMode.screenWidth || _mode == ImageUpscaleMode.screenHeight)
+      _Action(
+        Icons.straighten,
+        _t('threshold'),
+        _t('below').replaceAll('{n}', '$_threshold'),
+        _t('threshold_hint'),
+        _chooseThreshold,
+      ),
+    _Action(Icons.auto_awesome, _t('type'), _typeLabel(_type), _typeDetail(_type), _chooseType),
+    if (_hasParam) _Action(Icons.tune, _t('param'), _paramLabel(), _paramDetail(), _chooseParam),
+    _Action(
       Icons.zoom_in,
       _scaleToScreen ? _t('scale') : _t('factor'),
       _factorValue(),
       _factorDetail(),
       _chooseFactor,
-    ));
-    items.add(_Action(Icons.account_tree, _t('threads'), '$_threads', _t('threads_hint'), _chooseThreads));
-    items.add(_Action(
+    ),
+    _Action(Icons.account_tree, _t('threads'), '$_threads', _t('threads_hint'), _chooseThreads),
+    _Action(
       Icons.memory,
       _t('device'),
       _deviceLabel(),
-      _device == 'gpu'
-          ? (_type == ImageUpscaleType.onnx ? _t('onnx_gpu_hint') : _t('gpu_hint'))
-          : null,
+      _device == 'gpu' ? _t('gpu_hint') : null,
       _chooseDevice,
-    ));
-  }
-  return items;
+    ),
+  ];
+}
+
+/// 图片处理页顶端的超分选项。
+List<Widget> imageUpscaleSettingTiles(BuildContext context, VoidCallback refresh) {
+  return [
+    ListTile(
+      leading: Icon(
+        !imageUpscaleOn ? Icons.radio_button_checked : Icons.radio_button_off,
+        color: !imageUpscaleOn ? Theme.of(context).colorScheme.primary : null,
+      ),
+      title: Text(_t('off')),
+      onTap: () async {
+        await disableImageUpscale();
+        refresh();
+      },
+    ),
+    ListTile(
+      leading: Icon(
+        imageUpscaleOn ? Icons.radio_button_checked : Icons.radio_button_off,
+        color: imageUpscaleOn ? Theme.of(context).colorScheme.primary : null,
+      ),
+      title: Text(_t('upscale_on')),
+      subtitle: Text(_t('engine_hint')),
+      onTap: () async {
+        await enableImageUpscale();
+        refresh();
+      },
+    ),
+    for (final action in _upscaleActions())
+      ListTile(
+        leading: Icon(action.icon),
+        title: Text(action.title),
+        subtitle: Text(action.detail == null ? action.value : '${action.value}\n${action.detail}'),
+        onTap: () async {
+          await action.run(context);
+          refresh();
+        },
+      ),
+  ];
 }
 
 List<Widget> imageUpscaleTiles(
@@ -417,58 +478,40 @@ List<Widget> imageUpscaleTiles(
 }) {
   final color = reader ? Colors.white : null;
   final sub = reader ? Colors.white70 : null;
-  final tiles = <Widget>[
+  return [
     Divider(color: reader ? Colors.white24 : null),
-    for (final action in _actions())
-      ListTile(
-        leading: Icon(action.icon, color: color),
-        title: Text(action.title, style: TextStyle(color: color)),
-        subtitle: Text(
-          action.detail == null ? action.value : '${action.value}\n${action.detail}',
-          style: TextStyle(color: sub),
-        ),
-        onTap: () async {
-          await action.run(context);
-          setState(() {});
-        },
-      ),
+    ListTile(
+      leading: Icon(Icons.auto_fix_high, color: color),
+      title: Text(_t('process'), style: TextStyle(color: color)),
+      subtitle: Text(imageProcessMenuCaption(), style: TextStyle(color: sub)),
+      onTap: () async {
+        await _openImageProcess(context);
+        setState(() {});
+      },
+    ),
   ];
-  // 阅读器菜单里也能进模型管理（设置页另有入口）。
-  if (reader && _mode != ImageUpscaleMode.off) {
-    tiles.add(
-      ListTile(
-        leading: Icon(Icons.model_training_outlined, color: color),
-        title: Text(_t('onnx_manage'), style: TextStyle(color: color)),
-        subtitle: Text(
-          selectedOnnxModel?.name ?? _t('onnx_hint'),
-          style: TextStyle(color: sub),
-        ),
-        onTap: () async {
-          await openOnnxModelsScreen(context);
-          setState(() {});
-        },
-      ),
-    );
-  }
-  return tiles;
 }
 
+Future<ImageUpscaleMode?> _pickMode(BuildContext context, String title) => _pick<ImageUpscaleMode>(
+      context,
+      title,
+      [
+        for (final mode in ImageUpscaleMode.values)
+          if (mode != ImageUpscaleMode.off)
+            (mode, _modeLabel(mode), mode == ImageUpscaleMode.always ? null : _t('mode_hint')),
+      ],
+    );
+
 Future<void> _chooseMode(BuildContext context) async {
-  final picked = await _pick<ImageUpscaleMode>(
-    context,
-    _t('mode'),
-    ImageUpscaleMode.values
-        .map((mode) => (mode, _modeLabel(mode), mode == ImageUpscaleMode.off ? null : _t('mode_hint')))
-        .toList(),
-  );
+  final picked = await _pickMode(context, _t('mode'));
   if (picked == null) return;
   _mode = picked;
   await _save('imageUpscaleMode', picked.name);
 }
 
-Future<void> _chooseThreshold(BuildContext context) async {
-  var value = _threshold.toDouble();
-  final picked = await showDialog<int>(
+Future<int?> _pickThreshold(BuildContext context, int current) {
+  var value = current.toDouble();
+  return showDialog<int>(
     context: context,
     builder: (context) {
       return AlertDialog(
@@ -500,6 +543,10 @@ Future<void> _chooseThreshold(BuildContext context) async {
       );
     },
   );
+}
+
+Future<void> _chooseThreshold(BuildContext context) async {
+  final picked = await _pickThreshold(context, _threshold);
   if (picked == null) return;
   _threshold = picked.clamp(1, 100);
   await _save('imageUpscaleThreshold', '$_threshold');
@@ -513,20 +560,6 @@ Future<void> _chooseType(BuildContext context) async {
   );
   if (picked == null || picked == _type) return;
   await _setType(picked);
-  if (picked == ImageUpscaleType.onnx && _param.isEmpty) {
-    await _chooseParam(context);
-  }
-}
-
-Future<void> openOnnxModelsScreen(BuildContext context) async {
-  await Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => const OnnxModelsScreen()),
-  );
-  if (_type == ImageUpscaleType.onnx) {
-    _param = await selectedOnnxModelPath();
-    await _save('imageUpscaleParam', _param);
-    await _save('imageUpscaleOnnxPath', _param);
-  }
 }
 
 Future<void> _chooseParam(BuildContext context) async {
@@ -550,65 +583,10 @@ Future<void> _chooseParam(BuildContext context) async {
       final picked = await _chooseStops(context);
       if (picked == null) return;
       _param = picked.toStringAsFixed(2);
-    case ImageUpscaleType.onnx:
-      await _chooseOnnxModel(context);
-      return;
     default:
       return;
   }
   await _save('imageUpscaleParam', _param);
-}
-
-Future<void> _chooseOnnxModel(BuildContext context) async {
-  if (onnxModels.isEmpty) {
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(_t('onnx_model')),
-        content: Text(_t('onnx_empty')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(_t('onnx_manage')),
-          ),
-        ],
-      ),
-    );
-    if (go == true && context.mounted) {
-      await openOnnxModelsScreen(context);
-    }
-    return;
-  }
-
-  final options = <(String, String, String?)>[
-    for (final model in onnxModels)
-      (
-        model.id,
-        model.name,
-        model.id == selectedOnnxModelId ? '当前选用' : model.file,
-      ),
-    ('__manage__', _t('onnx_manage'), _t('onnx_hint')),
-  ];
-  final picked = await _pick<String>(context, _t('onnx_model'), options);
-  if (picked == null) return;
-  if (picked == '__manage__') {
-    if (context.mounted) await openOnnxModelsScreen(context);
-    return;
-  }
-  OnnxModel? model;
-  for (final item in onnxModels) {
-    if (item.id == picked) {
-      model = item;
-      break;
-    }
-  }
-  if (model == null) return;
-  await selectOnnxModel(model);
-  _param = await onnxModelPath(model);
 }
 
 Future<double?> _chooseStops(BuildContext context) async {

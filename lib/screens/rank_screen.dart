@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../basic/methods.dart';
 import 'package:wax/src/rust/api/types.dart';
 import 'components/comic_pager.dart';
+import 'components/text_tabs.dart';
 
 class RankScreen extends StatefulWidget {
   const RankScreen({Key? key}) : super(key: key);
@@ -11,16 +12,8 @@ class RankScreen extends StatefulWidget {
   State<RankScreen> createState() => _RankScreenState();
 }
 
-class _RankScreenState extends State<RankScreen> with TickerProviderStateMixin {
+class _RankScreenState extends State<RankScreen> {
   int _idx = 0;
-  late final TabController _tabController =
-      TabController(length: 3, vsync: this, initialIndex: _idx);
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,16 +22,10 @@ class _RankScreenState extends State<RankScreen> with TickerProviderStateMixin {
         title: const Text('排行'),
       ),
       body: Column(children: [
-        TabBar(
-          controller: _tabController,
-          labelColor: Theme.of(context).textTheme.bodyLarge?.color ?? Theme.of(context).colorScheme.onSurface,
-          unselectedLabelColor: Theme.of(context).textTheme.bodyMedium?.color ?? Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
-          tabs: const [
-            Tab(text: '日榜'),
-            Tab(text: '周榜'),
-            Tab(text: '月榜'),
-          ],
-          onTap: (index) {
+        TextTabs(
+          labels: const ['日榜', '周榜', '月榜'],
+          index: _idx,
+          onChanged: (index) {
             setState(() {
               _idx = index;
             });

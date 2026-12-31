@@ -23,17 +23,16 @@ class ComicInfoCard extends StatelessWidget {
       color: Colors.pink.shade300,
     );
     return Container(
-      padding: const EdgeInsets.only(top: 5, bottom: 5, left: 10, right: 10),
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).dividerColor,
-          ),
-        ),
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [
-          Card(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
             child: ComicImage(
               url: comic.cover,
               width: 100 * coverWidth / coverHeight,

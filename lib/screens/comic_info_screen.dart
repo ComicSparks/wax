@@ -6,8 +6,8 @@ import '../basic/commons.dart';
 import '../configs/content_convert.dart';
 import 'browser_screen.dart';
 import 'comic_reader_screen.dart';
-import 'components/actions.dart';
 import 'components/content_builder.dart';
+import 'components/expanding_detail_bar.dart';
 import 'components/images.dart';
 
 class ComicInfoScreen extends StatefulWidget {
@@ -24,6 +24,8 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
   late Future<FetchComicResult> _chaptersFuture;
   late Future<int> _postionFuture;
   late Future<bool> _hasDownloadFuture;
+  final _scroll = ScrollController();
+  var _titleExpanded = false;
 
   @override
   void didChangeDependencies() {
@@ -52,11 +54,21 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
     _chaptersFuture = methods.comicChapters(widget.comicSimple.id);
     _postionFuture = methods.loadViewLog(widget.comicSimple.id);
     _hasDownloadFuture = methods.hasDownload(widget.comicSimple.id);
+    _scroll.addListener(_onScroll);
     super.initState();
+  }
+
+  void _onScroll() {
+    final expanded = _scroll.offset > detailTitleRevealOffset;
+    if (expanded != _titleExpanded) {
+      setState(() => _titleExpanded = expanded);
+    }
   }
 
   @override
   void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
     routeObserver.unsubscribe(this);
     super.dispose();
   }
@@ -64,89 +76,92 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: CcText(widget.comicSimple.title),
-        actions: [
-          FutureBuilder(
-            future: _future,
-            builder: (BuildContext context,
-                AsyncSnapshot<ComicInfoResult> snapshot1) {
-              if (snapshot1.hasError ||
-                  snapshot1.connectionState != ConnectionState.done) {
-                return Container();
-              }
-              return FutureBuilder(
-                future: _hasDownloadFuture,
-                builder: (BuildContext context, AsyncSnapshot<bool> snapshot2) {
-                  if (snapshot2.hasError ||
-                      snapshot2.connectionState != ConnectionState.done) {
-                    return Container();
-                  }
-                  if (snapshot2.requireData) {
-                    // todo downloading
-                    return IconButton(
-                      onPressed: () {},
-                      icon: const Icon(Icons.download_done),
-                    );
-                  } else {
-                    return IconButton(
-                      onPressed: () async {
-                        var targets = <ComicSimple>[widget.comicSimple];
-                        var tip = "下载这个漫画吗？";
-                        try {
-                          final chapters = await _chaptersFuture;
-                          if (chapters.comics.isNotEmpty) {
-                            targets = chapters.comics.map(_chapterComic).toList();
-                            tip = "这是合集，下载全部 ${targets.length} 话吗？";
-                          }
-                        } catch (_) {}
-                        var confirm = await confirmDialog(context, "下载", tip);
-                        if (confirm) {
-                          await methods.pushToDownloads(targets);
-                          setState(() {
-                            _hasDownloadFuture =
-                                methods.hasDownload(widget.comicSimple.id);
-                          });
-                          defaultToast(context, "已加入下载队列");
-                        }
-                      },
-                      icon: const Icon(Icons.download),
-                    );
-                  }
-                },
-              );
-            },
-          ),
-          ...alwaysInActions(),
-        ],
-      ),
       body: Stack(
         children: [
-          _body(),
-          _readContinueButton(),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.bottomRight,
-              child: Padding(
-                padding: const EdgeInsets.only(
-                  right: 30,
-                  bottom: 30,
+          Positioned.fill(
+            top: detailBarCollapsedHeight(context),
+            child: Stack(
+              children: [
+                _body(),
+                _readContinueButton(),
+                SafeArea(
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        right: 30,
+                        bottom: 30,
+                      ),
+                      child: _readButton(),
+                    ),
+                  ),
                 ),
-                child: _readButton(),
-              ),
+              ],
             ),
           ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.bottomLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(
-                  left: 30,
-                  bottom: 30,
-                ),
-                child: _favouriteButton(),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ExpandingDetailBar(
+            expanded: _titleExpanded,
+            title: CcText(widget.comicSimple.title),
+            actions: [
+              FutureBuilder(
+                future: _future,
+                builder: (BuildContext context,
+                    AsyncSnapshot<ComicInfoResult> snapshot1) {
+                  if (snapshot1.hasError ||
+                      snapshot1.connectionState != ConnectionState.done) {
+                    return Container();
+                  }
+                  return FutureBuilder(
+                    future: _hasDownloadFuture,
+                    builder:
+                        (BuildContext context, AsyncSnapshot<bool> snapshot2) {
+                      if (snapshot2.hasError ||
+                          snapshot2.connectionState != ConnectionState.done) {
+                        return Container();
+                      }
+                      if (snapshot2.requireData) {
+                        return IconButton(
+                          onPressed: () {},
+                          icon: const Icon(Icons.download_done),
+                        );
+                      } else {
+                        return IconButton(
+                          onPressed: () async {
+                            var targets = <ComicSimple>[widget.comicSimple];
+                            var tip = "下载这个漫画吗？";
+                            try {
+                              final chapters = await _chaptersFuture;
+                              if (chapters.comics.isNotEmpty) {
+                                targets =
+                                    chapters.comics.map(_chapterComic).toList();
+                                tip = "这是合集，下载全部 ${targets.length} 话吗？";
+                              }
+                            } catch (_) {}
+                            var confirm =
+                                await confirmDialog(context, "下载", tip);
+                            if (confirm) {
+                              await methods.pushToDownloads(targets);
+                              setState(() {
+                                _hasDownloadFuture = methods
+                                    .hasDownload(widget.comicSimple.id);
+                              });
+                              defaultToast(context, "已加入下载队列");
+                            }
+                          },
+                          icon: const Icon(Icons.download),
+                        );
+                      }
+                    },
+                  );
+                },
               ),
-            ),
+              _favouriteAction(),
+            ],
+          ),
           ),
         ],
       ),
@@ -175,15 +190,14 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
           (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.black),
         );
         return ListView(
+          controller: _scroll,
           children: [
             Container(height: 20),
             Align(
               alignment: Alignment.center,
               child: SizedBox(
                 width: imageWidth,
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.all(Radius.circular(4.0)),
-                  child: HorizontalStretchComicImage(
+                child: HorizontalStretchComicImage(
                     url: widget.comicSimple.cover,
                     originSize: Size(
                       coverWidth.toDouble(),
@@ -192,7 +206,6 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
                   ),
                 ),
               ),
-            ),
             Container(height: 20),
             Container(
               margin: const EdgeInsets.only(left: 20, right: 20),
@@ -235,6 +248,8 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
             Container(
               margin: const EdgeInsets.only(left: 20, right: 20),
               child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: (item.comicInfo.labels.map(_buildLabel)).toList(),
               ),
             ),
@@ -242,6 +257,8 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
             Container(
               margin: const EdgeInsets.only(left: 20, right: 20),
               child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: (item.comicInfo.tags.map(_buildTag)).toList(),
               ),
             ),
@@ -334,14 +351,14 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
     );
   }
 
-  Widget _favouriteButton() {
+  Widget _favouriteAction() {
     return FutureBuilder(
       future: _future,
       builder: (BuildContext context, AsyncSnapshot<ComicInfoResult> snapshot) {
         if (snapshot.connectionState == ConnectionState.done &&
             !snapshot.hasError) {
-          return FloatingActionButton(
-            heroTag: "comic_info_favourite",
+          return IconButton(
+            tooltip: "收藏",
             onPressed: () {
               () async {
                 try {
@@ -387,7 +404,7 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
                 }
               }();
             },
-            child: const Icon(Icons.favorite),
+            icon: const Icon(Icons.favorite),
           );
         }
         return Container();
@@ -475,34 +492,26 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
     );
   }
 
-  Widget _buildLabel(String tag) {
-    return GestureDetector(
-      onTap: () {
-        // Navigator.of(context)
-        //     .push(MaterialPageRoute(builder: (BuildContext context) {
-        //   return BrowserScreen(tag: tag);
-        // }));
-      },
-      child: Card(
-        elevation: 0,
-        child: Text.rich(TextSpan(
-          style: const TextStyle(fontSize: 10),
-          children: [
-            WidgetSpan(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.all(Radius.circular(4.0)),
-                child: Container(
-                  color: Colors.grey.withAlpha(20),
-                  padding: const EdgeInsets.only(
-                      top: 4, bottom: 4, left: 4, right: 4),
-                  child: CcText(tag),
-                ),
-              ),
-            ),
-          ],
-        )),
+  Widget _chip(String tag) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: CcText(
+        tag,
+        style: TextStyle(
+          fontSize: 12.5,
+          color: scheme.onSurfaceVariant,
+        ),
       ),
     );
+  }
+
+  Widget _buildLabel(String tag) {
+    return _chip(tag);
   }
 
   Widget _buildTag(String tag) {
@@ -513,24 +522,7 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
           return BrowserScreen(tag: tag);
         }));
       },
-      child: Card(
-        child: Text.rich(TextSpan(
-          style: const TextStyle(fontSize: 10),
-          children: [
-            WidgetSpan(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.all(Radius.circular(4.0)),
-                child: Container(
-                  color: Colors.grey.withAlpha(20),
-                  padding: const EdgeInsets.only(
-                      top: 4, bottom: 4, left: 4, right: 4),
-                  child: CcText(tag),
-                ),
-              ),
-            ),
-          ],
-        )),
-      ),
+      child: _chip(tag),
     );
   }
 }

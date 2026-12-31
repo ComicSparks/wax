@@ -7,54 +7,96 @@ import 'package:wax/screens/components/content_builder.dart';
 import '../configs/download_thread_count.dart';
 import 'package:wax/src/rust/api/types.dart';
 import 'components/download_info_card.dart';
+import 'components/floating_tab_bar.dart';
 import 'download_info_screen.dart';
 import 'exports_screen.dart';
 
 class DownloadsScreen extends StatefulWidget {
-  const DownloadsScreen({Key? key}) : super(key: key);
+  final bool embedded;
+
+  const DownloadsScreen({this.embedded = false, Key? key}) : super(key: key);
 
   @override
-  State<StatefulWidget> createState() => _DownloadsScreenState();
+  State<StatefulWidget> createState() => DownloadsScreenState();
 }
 
-class _DownloadsScreenState extends State<DownloadsScreen> {
+class DownloadsScreenState extends State<DownloadsScreen> {
   Future<ComicDownloadsRes> _future = methods.downloads();
   Key _key = UniqueKey();
 
+  Future<void> reload() async {
+    setState(() {
+      _future = methods.downloads();
+      _key = UniqueKey();
+    });
+  }
+
+  List<Widget> _actions() {
+    return [
+      exportScreenButton(),
+      threadCountButton(),
+      IconButton(
+        onPressed: () async {
+          await methods.resetDownload();
+          setState(() {
+            _future = methods.downloads();
+            _key = UniqueKey();
+          });
+        },
+        icon: const Icon(Icons.refresh),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
+    final body = ContentBuilder(
+      key: _key,
+      future: _future,
+      onRefresh: () async {},
+      successBuilder: (
+        BuildContext context,
+        AsyncSnapshot<ComicDownloadsRes> snapshot,
+      ) {
+        final downloads = snapshot.requireData.downloads;
+        return ListView(
+          padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
+          children: [
+            ...downloads.map(_downloadCard),
+          ],
+        );
+      },
+    );
+    if (widget.embedded) {
+      final fg = Theme.of(context).appBarTheme.foregroundColor ?? Colors.white;
+      return Column(
+        children: [
+          Material(
+            color: Theme.of(context).appBarTheme.backgroundColor ??
+                Theme.of(context).primaryColor,
+            child: IconTheme(
+              data: IconThemeData(color: fg),
+              child: SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    const Spacer(),
+                    ..._actions(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: body),
+        ],
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text("下载"),
-        actions: [
-          exportScreenButton(),
-          threadCountButton(),
-          IconButton(
-            onPressed: () async {
-              await methods.resetDownload();
-              setState(() {
-                _future = methods.downloads();
-                _key = UniqueKey();
-              });
-            },
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
+        actions: _actions(),
       ),
-      body: ContentBuilder(
-        key: _key,
-        future: _future,
-        onRefresh: () async {},
-        successBuilder: (
-          BuildContext context,
-          AsyncSnapshot<ComicDownloadsRes> snapshot,
-        ) {
-          final downloads = snapshot.requireData.downloads;
-          return ListView(children: [
-            ...downloads.map(_downloadCard),
-          ]);
-        },
-      ),
+      body: body,
     );
   }
 

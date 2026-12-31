@@ -4,21 +4,29 @@ import 'package:wax/configs/content_convert.dart';
 import 'package:wax/basic/methods.dart';
 
 import 'package:wax/src/rust/api/types.dart';
+import '../configs/is_pro.dart';
+import '../configs/pager_view_mode.dart';
 import 'components/actions.dart';
 import 'components/browser_bottom_sheet.dart';
 import 'components/comic_pager.dart';
 
 class FavouriteScreen extends StatefulWidget {
-  const FavouriteScreen({Key? key}) : super(key: key);
+  final bool embedded;
+
+  const FavouriteScreen({this.embedded = false, Key? key}) : super(key: key);
 
   @override
-  State<StatefulWidget> createState() => _FavouriteScreenState();
+  State<StatefulWidget> createState() => FavouriteScreenState();
 }
 
-class _FavouriteScreenState extends State<FavouriteScreen> {
+class FavouriteScreenState extends State<FavouriteScreen> {
   final List<FavoritesPartitionDto> _partitions = [];
   int _partitionId = 0;
   Key _pagerKey = UniqueKey();
+  String _sort = "default";
+  bool _searching = false;
+  String _query = "";
+  List<ComicSimple>? _selected;
 
   @override
   void initState() {
@@ -36,6 +44,14 @@ class _FavouriteScreenState extends State<FavouriteScreen> {
       }
     }
     return "全部";
+  }
+
+  Future<void> reload() async {
+    await _refreshPartitions();
+    if (!mounted) return;
+    setState(() {
+      _pagerKey = UniqueKey();
+    });
   }
 
   Future<void> _refreshPartitions() async {
@@ -97,48 +113,267 @@ class _FavouriteScreenState extends State<FavouriteScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: InkWell(
-          onTap: _choosePartition,
+  Widget _partitionTitle() {
+    return InkWell(
+      onTap: _choosePartition,
+      child: Row(
+        children: [
+          const Text("收藏"),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _partitionId == 0
+                ? Text(
+                    _currentPartitionName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : CcText(
+                    _currentPartitionName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+          ),
+          const SizedBox(width: 4),
+          const Icon(Icons.arrow_drop_down),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _actions() {
+    return [
+      if (!widget.embedded) ...alwaysInActions(),
+      IconButton(
+        onPressed: _openPartitionManager,
+        icon: const Icon(Icons.folder_open),
+        tooltip: "收藏夹管理",
+      ),
+      const BrowserBottomSheetAction(),
+    ];
+  }
+
+  List<ComicSimple> _transform(List<ComicSimple> data) {
+    var list = data;
+    if (_query.trim().isNotEmpty) {
+      final words = _query
+          .toLowerCase()
+          .split(RegExp(r'\s+'))
+          .where((e) => e.isNotEmpty);
+      list = list
+          .where((c) => words.every((w) => c.title.toLowerCase().contains(w)))
+          .toList();
+    } else {
+      list = List<ComicSimple>.of(list);
+    }
+    if (_sort == "title") {
+      list.sort((a, b) => a.title.compareTo(b.title));
+    } else if (_sort == "title_desc") {
+      list.sort((a, b) => b.title.compareTo(a.title));
+    } else if (_sort == "fav") {
+      list.sort((a, b) => b.favouriteId.compareTo(a.favouriteId));
+    }
+    return list;
+  }
+
+  Future<void> _chooseSort() async {
+    final chosen = await chooseMapDialog(
+      context,
+      title: "排序",
+      values: const {
+        "默认": "default",
+        "标题": "title",
+        "标题倒序": "title_desc",
+        "收藏顺序": "fav",
+      },
+    );
+    if (chosen == null) return;
+    setState(() {
+      _sort = chosen;
+    });
+  }
+
+  Future<void> _toggleGrid() async {
+    final next = currentPagerViewMode == PagerViewMode.cover
+        ? PagerViewMode.info
+        : PagerViewMode.cover;
+    await setPagerViewMode(next);
+    if (mounted) setState(() {});
+  }
+
+  void _toggleSelect() {
+    if (_selected == null && !isPro) {
+      defaultToast(context, "发电才能批量下载");
+      return;
+    }
+    setState(() {
+      _selected = _selected == null ? <ComicSimple>[] : null;
+    });
+  }
+
+  Future<void> _downloadSelected() async {
+    final selected = _selected;
+    if (selected == null) return;
+    if (!isPro) {
+      defaultToast(context, "发电才能批量下载");
+      return;
+    }
+    if (selected.isEmpty) {
+      defaultToast(context, "请先选择漫画");
+      return;
+    }
+    await methods.pushToDownloads(selected);
+    if (!mounted) return;
+    defaultToast(context, "已经加入下载队列");
+    setState(() {
+      _selected = null;
+    });
+  }
+
+  Widget _tool(IconData icon, VoidCallback onTap, {String? tooltip}) {
+    return IconButton(
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      onPressed: onTap,
+      icon: Icon(icon, size: 20),
+    );
+  }
+
+  Widget _favoriteToolbar() {
+    final scheme = Theme.of(context).colorScheme;
+    if (_selected != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          children: [
+            Text("已选 ${_selected!.length}"),
+            const Spacer(),
+            TextButton(
+              onPressed: _downloadSelected,
+              child: const Text("下载"),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _selected = null),
+              child: const Text("完成"),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Row(
             children: [
-              const Text("收藏"),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _partitionId == 0
-                    ? Text(
-                        _currentPartitionName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : CcText(
-                        _currentPartitionName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+              Flexible(
+                child: InkWell(
+                  onTap: _choosePartition,
+                  borderRadius: BorderRadius.circular(9),
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.filter_alt_outlined,
+                            size: 14, color: scheme.primary),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: _partitionId == 0
+                              ? Text(
+                                  _currentPartitionName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.primary,
+                                  ),
+                                )
+                              : CcText(
+                                  _currentPartitionName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(width: 4),
-              Icon(Icons.arrow_drop_down),
+              const Spacer(),
+              _tool(Icons.swap_vert, _chooseSort, tooltip: "排序"),
+              _tool(
+                _searching ? Icons.close : Icons.search,
+                () => setState(() {
+                  _searching = !_searching;
+                  if (!_searching) _query = "";
+                }),
+                tooltip: "搜索",
+              ),
+              _tool(
+                currentPagerViewMode == PagerViewMode.cover
+                    ? Icons.view_list
+                    : Icons.grid_view,
+                _toggleGrid,
+                tooltip: "列表或网格",
+              ),
+              _tool(Icons.library_add_check_outlined, _toggleSelect,
+                  tooltip: "多选"),
+              _tool(Icons.folder_open, _openPartitionManager, tooltip: "收藏夹管理"),
             ],
           ),
         ),
-        actions: [
-          ...alwaysInActions(),
-          IconButton(
-            onPressed: _openPartitionManager,
-            icon: Icon(Icons.folder_open),
-            tooltip: "收藏夹管理",
+        if (_searching)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: TextField(
+              autofocus: true,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: "搜索已加载的收藏",
+                border: OutlineInputBorder(),
+              ),
+            ),
           ),
-          const BrowserBottomSheetAction(),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pager = ComicPager(
+      key: _pagerKey,
+      onPage: _fetch,
+      transform: widget.embedded ? _transform : null,
+      externalSelected: widget.embedded ? _selected : null,
+      hideSelectionActions: widget.embedded,
+      onSelectionChanged: widget.embedded ? () => setState(() {}) : null,
+    );
+    if (widget.embedded) {
+      return Column(
+        children: [
+          _favoriteToolbar(),
+          Expanded(child: pager),
         ],
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: _partitionTitle(),
+        actions: _actions(),
       ),
-      body: ComicPager(
-        key: _pagerKey,
-        onPage: _fetch,
-      ),
+      body: pager,
     );
   }
 

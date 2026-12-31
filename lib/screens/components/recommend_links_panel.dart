@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:wax/basic/commons.dart';
 import 'package:wax/configs/recommend_links.dart';
 
+import 'me_style.dart';
+
 class RecommendLinksPanel extends StatefulWidget {
   final EdgeInsetsGeometry padding;
 
@@ -37,21 +39,23 @@ class _RecommendLinksPanelState extends State<RecommendLinksPanel> {
     if (links.isEmpty) {
       return const SizedBox.shrink();
     }
-    return Padding(
-      padding: widget.padding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Divider(),
-          ...links.entries.map((entry) {
-            return ListTile(
-              title: Text(entry.key),
-              onTap: () => openUrl(entry.value),
-            );
-          }).toList(),
-        ],
-      ),
+    final accent = Theme.of(context).colorScheme.primary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const MeGroupLabel("推荐"),
+        MeCardGroup(
+          children: [
+            for (final entry in links.entries)
+              MeRow(
+                icon: Icons.send_outlined,
+                color: accent,
+                label: entry.key,
+                onTap: () => openUrl(entry.value),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
-

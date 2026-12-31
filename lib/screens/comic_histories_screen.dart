@@ -7,59 +7,92 @@ import 'package:wax/src/rust/api/types.dart';
 import 'components/comic_pager.dart';
 
 class ComicHistoriesScreen extends StatefulWidget {
-  const ComicHistoriesScreen({Key? key}) : super(key: key);
+  final bool embedded;
+
+  const ComicHistoriesScreen({this.embedded = false, Key? key}) : super(key: key);
 
   @override
-  State<ComicHistoriesScreen> createState() => _ComicHistoriesScreenState();
+  State<ComicHistoriesScreen> createState() => ComicHistoriesScreenState();
 }
 
-class _ComicHistoriesScreenState extends State<ComicHistoriesScreen> {
+class ComicHistoriesScreenState extends State<ComicHistoriesScreen> {
   var key = UniqueKey();
 
-  @override
-  void initState() {
-    super.initState();
+  Future<void> reload() async {
+    setState(() {
+      key = UniqueKey();
+    });
+  }
+
+  Future<void> _clearAll() async {
+    var a = await confirmDialog(context, "清空所有历史记录", "确定吗?");
+    if (a == true) {
+      try {
+        await methods.clearHistory();
+        setState(() {
+          key = UniqueKey(); // Reset the pager
+        });
+      } catch (e) {
+        print("清空历史记录失败: $e");
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final pager = ComicPager(
+      key: key,
+      onPage: _onPage,
+      menus: [
+        PagerMenu(
+          name: "删除此条历史记录",
+          callback: (data) async {
+            await methods.clearHistoryById(data.id);
+            setState(() {
+              key = UniqueKey(); // Reset the pager
+            });
+          },
+        )
+      ],
+    );
+    if (widget.embedded) {
+      final fg = Theme.of(context).appBarTheme.foregroundColor ?? Colors.white;
+      return Column(
+        children: [
+          Material(
+            color: Theme.of(context).appBarTheme.backgroundColor ??
+                Theme.of(context).primaryColor,
+            child: IconTheme(
+              data: IconThemeData(color: fg),
+              child: SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.delete_forever),
+                      onPressed: _clearAll,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: pager),
+        ],
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text("历史记录"),
         actions: [
           IconButton(
             icon: const Icon(Icons.delete_forever),
-            onPressed: () async {
-              var a = await confirmDialog(context, "清空所有历史记录", "确定吗?");
-              if (a == true) {
-                try {
-                  await methods.clearHistory();
-                  setState(() {
-                    key = UniqueKey(); // Reset the pager
-                  });
-                } catch (e) {
-                  print("清空历史记录失败: $e");
-                }
-              }
-            },
+            onPressed: _clearAll,
           ),
         ],
       ),
-      body: ComicPager(
-        key: key,
-        onPage: _onPage,
-        menus: [
-          PagerMenu(
-            name: "删除此条历史记录",
-            callback: (data) async {
-              await methods.clearHistoryById(data.id);
-              setState(() {
-                key = UniqueKey(); // Reset the pager
-              });
-            },
-          )
-        ],
-      ),
+      body: pager,
     );
   }
 

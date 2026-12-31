@@ -20,12 +20,13 @@ A new Flutter FFI plugin project.
   s.source           = { :path => '.' }
   s.source_files = 'Classes/**/*'
   s.dependency 'Flutter'
-  # ort 预编译要求 iOS 15.1+
   s.platform = :ios, '15.1'
-  # 系统库只声明一次；不要再往 user_target OTHER_LDFLAGS 塞 -force_load / -lc++，否则会重复符号。
+  # ONNX Runtime 需要的系统库。
   s.libraries = 'c++'
-  s.frameworks = 'CoreML'
+  s.frameworks = 'Foundation', 'CoreML'
 
+  # Flutter.framework does not contain a i386 slice.
+  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.swift_version = '5.0'
 
   s.script_phase = {
@@ -42,8 +43,6 @@ A new Flutter FFI plugin project.
     'DEFINES_MODULE' => 'YES',
     # Flutter.framework does not contain a i386 slice.
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
-    'CLANG_CXX_LIBRARY' => 'libc++',
-    # 仅在此处 force_load 一次（FRB/cargokit 原写法）。
     'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/librust_lib_wax.a',
   }
 end
