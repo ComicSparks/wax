@@ -60,7 +60,7 @@ jobs:
       - name: Check core
         uses: actions/checkout@v3
         with:
-          repository: 'niuhuan/wax-go-core'
+          repository: 'ComicSparks/wax-core'
           token: ${{ secrets.GH_TOKEN }}
           path: 'rust'
 

@@ -84,7 +84,7 @@ jobs:
         if: steps.check_asset.outputs.skip_build != 'true'
         uses: actions/checkout@v3
         with:
-          repository: 'niuhuan/wax-go-core'
+          repository: 'ComicSparks/wax-core'
           token: ${{ secrets.GH_TOKEN }}
           path: 'rust'
 
