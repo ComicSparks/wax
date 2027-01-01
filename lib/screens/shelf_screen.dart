@@ -17,6 +17,7 @@ class ShelfScreen extends StatefulWidget {
 class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
   int _tab = 0;
   bool _visible = false;
+  bool _visibilityReady = false;
   final _loaded = <int>{0};
   final _favouriteKey = GlobalKey<FavouriteScreenState>();
   final _downloadKey = GlobalKey<DownloadsScreenState>();
@@ -38,7 +39,14 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
     }
     // IndexedStack keeps offstage tabs alive with Visibility.maintain,
     // so TickerMode stays enabled. Visibility.of tracks the selected tab.
+    // Skip the first callback: tabs already load in initState, and treating
+    // the initial hidden→visible transition as a return would fetch twice.
     final visible = Visibility.of(context);
+    if (!_visibilityReady) {
+      _visibilityReady = true;
+      _visible = visible;
+      return;
+    }
     if (visible && !_visible) {
       _reloadLoadedTabs();
     }

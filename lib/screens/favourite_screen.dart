@@ -5,6 +5,7 @@ import 'package:wax/basic/methods.dart';
 
 import 'package:wax/src/rust/api/types.dart';
 import '../configs/is_pro.dart';
+import '../configs/login_state.dart';
 import '../configs/pager_view_mode.dart';
 import 'components/actions.dart';
 import 'components/browser_bottom_sheet.dart';
@@ -30,8 +31,26 @@ class FavouriteScreenState extends State<FavouriteScreen> {
 
   @override
   void initState() {
-    _refreshPartitions();
+    loginEvent.subscribe(_onLogin);
+    if (loginState == LoginState.success) {
+      _refreshPartitions();
+    }
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    loginEvent.unsubscribe(_onLogin);
+    super.dispose();
+  }
+
+  void _onLogin(_) {
+    if (!mounted) return;
+    if (loginState == LoginState.success) {
+      reload();
+    } else {
+      setState(() {});
+    }
   }
 
   String get _currentPartitionName {
@@ -47,6 +66,10 @@ class FavouriteScreenState extends State<FavouriteScreen> {
   }
 
   Future<void> reload() async {
+    if (loginState != LoginState.success) {
+      if (mounted) setState(() {});
+      return;
+    }
     await _refreshPartitions();
     if (!mounted) return;
     setState(() {
@@ -55,6 +78,9 @@ class FavouriteScreenState extends State<FavouriteScreen> {
   }
 
   Future<void> _refreshPartitions() async {
+    if (loginState != LoginState.success) {
+      return;
+    }
     try {
       final res = await methods.favoritesPartitions();
       _partitions
@@ -350,8 +376,36 @@ class FavouriteScreenState extends State<FavouriteScreen> {
     );
   }
 
+  Widget _loginHint() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text("登录后可查看账号收藏"),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: () async {
+              await loginDialog(context);
+            },
+            child: const Text("去登录"),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (loginState != LoginState.success) {
+      final hint = _loginHint();
+      if (widget.embedded) {
+        return hint;
+      }
+      return Scaffold(
+        appBar: AppBar(title: const Text("收藏")),
+        body: hint,
+      );
+    }
     final pager = ComicPager(
       key: _pagerKey,
       onPage: _fetch,
